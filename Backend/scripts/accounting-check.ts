@@ -210,30 +210,27 @@ assert(
     "withdrawal: NAV drops by net only",
 );
 
-// Weekly cap with carry-over: 1,000 at 6% -> 60/yr, 60 * 7/365 per started week.
+// Daily cap with carry-over: 1,000 at 6% -> 60/yr, 60 * 1/365 per started day.
 const D = 86_400n;
-const week = (60n * U * 7n) / 365n; // 1.150684 USD
+const daily = (60n * U) / 365n; // 0.164383 USD
 assert(
-    capAllowanceUsd(1_000n * U, 600, 0n) === week,
-    "cap: week 1 opens 7/365",
+    capAllowanceUsd(1_000n * U, 600, 0n) === daily,
+    "cap: day 1 opens 1/365",
 );
+assert(capAllowanceUsd(1_000n * U, 600, D - 1n) === daily, "cap: same day");
 assert(
-    capAllowanceUsd(1_000n * U, 600, 7n * D - 1n) === week,
-    "cap: same week",
-);
-assert(
-    capAllowanceUsd(1_000n * U, 600, 7n * D) === (60n * U * 14n) / 365n,
-    "cap: week 2 adds another 7/365",
+    capAllowanceUsd(1_000n * U, 600, D) === (60n * U * 2n) / 365n,
+    "cap: day 2 adds another 1/365",
 );
 assert(
     capAllowanceUsd(1_000n * U, 600, 364n * D) === 60n * U,
     "cap: full year by the last day",
 );
-// Half of week 1 used -> week 2 has 1.5 weeks of room.
-const used = week / 2n;
+// Half of day 1 used -> day 2 has 1.5 days of room.
+const used = daily / 2n;
 assert(
-    capAllowanceUsd(1_000n * U, 600, 8n * D) - used ===
-        (60n * U * 14n) / 365n - week / 2n,
-    "cap: unused week-1 room carries into week 2",
+    capAllowanceUsd(1_000n * U, 600, D) - used ===
+        (60n * U * 2n) / 365n - daily / 2n,
+    "cap: unused day-1 room carries into day 2",
 );
 console.log("accounting ok");
