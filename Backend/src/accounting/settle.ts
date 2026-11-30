@@ -62,18 +62,18 @@ export interface SettleResult {
 // Above its cap a lot keeps this fraction of its share.
 export const OVER_CAP_DIVISOR = 10n;
 
-const WEEK_SECONDS = 7n * 86_400n;
+const DAY_SECONDS = 86_400n;
 
-// Cap a lot may have earned so far in its lot-year. Each started 7-day week
-// adds yearly cap * 7/365; unused cap carries over until the yearly reset,
-// and the last (partial) week tops it up to exactly base * APY.
+// Cap a lot may have earned so far in its lot-year. Each started day adds
+// yearly cap * 1/365; unused cap carries over until the yearly reset, so by
+// the last day it is exactly base * APY.
 export function capAllowanceUsd(
     base: bigint,
     apyBps: number,
     secondsIntoYear: bigint,
 ): bigint {
     if (base <= 0n) return 0n;
-    let days = (secondsIntoYear / WEEK_SECONDS + 1n) * 7n;
+    let days = secondsIntoYear / DAY_SECONDS + 1n;
     if (days > 365n) days = 365n;
     return (base * BigInt(apyBps) * days) / (10_000n * 365n);
 }

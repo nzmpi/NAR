@@ -131,7 +131,7 @@ export async function settleInTx(
 
     // Every open user lot with its cap state. A lot-year starts at openedAt
     // (maturity and relock lots inherit it from their parent); at each
-    // anniversary the base resets to the lot's value. The cap opens weekly
+    // anniversary the base resets to the lot's value. The cap opens daily
     // within the year, with unused cap carried over (capAllowanceUsd).
     // shortcut: the anniversary is applied at the first settlement after it,
     // fine while settlements are frequent.
