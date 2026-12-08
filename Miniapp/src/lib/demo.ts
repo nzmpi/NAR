@@ -171,6 +171,20 @@ const GET: Record<string, (q: URLSearchParams) => unknown> = {
             ],
         },
     ],
+    "/me/support": () => [
+        {
+            id: "demo-m1",
+            fromAdmin: false,
+            text: "When is the next settlement?",
+            createdAt: at(-3),
+        },
+        {
+            id: "demo-m2",
+            fromAdmin: true,
+            text: "Every Monday. Your locked positions are credited then.",
+            createdAt: at(-2.9),
+        },
+    ],
     "/me/payout-addresses": () => [{ address: PAYOUT, lastUsedAt: at(-40) }],
 };
 

@@ -62,7 +62,7 @@ export function useAction<T, V = void>(o: {
     const key = useRef(crypto.randomUUID());
     // A second click before the first returns joins it instead of getting 409 in_progress.
     const inflight = useRef<Promise<T> | undefined>(undefined);
-    return useMutation({
+    const m = useMutation({
         mutationFn: (v: V) =>
             (inflight.current ??= o
                 .mutationFn(v, key.current)
@@ -72,4 +72,7 @@ export function useAction<T, V = void>(o: {
             return o.onSuccess?.(r, v);
         },
     });
+    // Call when the input changes: a different body under the same key gets 422.
+    const rekey = () => (key.current = crypto.randomUUID());
+    return { ...m, rekey };
 }
