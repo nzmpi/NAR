@@ -253,7 +253,6 @@ export interface AccessRequest {
     decidedBy: string | null;
 }
 
-// POST /admin/settlements/preview: a rolled-back run of the settlement.
 export interface SupportThread {
     userId: string;
     telegramId: string;
@@ -268,6 +267,7 @@ export interface SupportMessage {
     text: string;
     createdAt: string;
 }
+// POST /admin/settlements/preview: a rolled-back run of the settlement.
 export interface SettlementPreview {
     intervalStart: string;
     settledAt: string;

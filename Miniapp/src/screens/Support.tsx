@@ -97,6 +97,8 @@ export function Support() {
                         onChange={(e) => {
                             setText(e.target.value);
                             send.reset();
+                            // Edited text is a new request; reusing the key would get 422.
+                            key.current = newKey();
                         }}
                         className="rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 py-3 text-[15px]"
                     />
