@@ -183,8 +183,11 @@
   "notifications": {
     "telegram_events": [
       "deposit confirmed",
-      "withdrawal paid"
-    ]
+      "withdrawal paid",
+      "support reply from the admin"
+    ],
+    "support_chat": "Users write to the admin from the Mini App (3/hour, 10/day, 500 chars); admins reply from the Admin page and the reply reaches the user through the bot.",
+    "admin_digest": "At most once per hour, and only when something new needs the admin (withdrawal, deposit, unmatched transfer, access request, user message), every active admin gets one Telegram summary of all pending items."
   },
   "backend_initial_implementation": {
     "location": "Backend/",

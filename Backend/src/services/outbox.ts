@@ -140,13 +140,15 @@ export async function drainOutbox(log: Log): Promise<number> {
     return rows.length;
 }
 
-// OUTBOX_INTERVAL_SECONDS=0 disables the worker.
-export function startOutbox(log: Log) {
+// OUTBOX_INTERVAL_SECONDS=0 disables the worker. `beforeDrain` queues
+// periodic messages (the admin digest); its failure never blocks delivery.
+export function startOutbox(log: Log, beforeDrain?: () => Promise<unknown>) {
     if (config.OUTBOX_INTERVAL_SECONDS === 0) return;
     let running = false;
     const tick = async () => {
         if (running) return;
         running = true;
+        await beforeDrain?.().catch((e) => log.error(e));
         try {
             while ((await drainOutbox(log)) === BATCH) {
                 /* keep draining */

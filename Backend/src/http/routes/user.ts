@@ -43,6 +43,7 @@ import {
 } from "../../services/transferScanner.js";
 import { ensureVaults } from "../../services/vaults.js";
 import { AppError } from "../../errors.js";
+import { listThread, sendUserMessage } from "../../services/support.js";
 import { userLimit } from "../limits.js";
 import { config } from "../../config.js";
 
@@ -234,6 +235,16 @@ export async function userRoutes(app: FastifyInstance) {
         const { id } = idParam.parse(req.params);
         await confirmWithdrawal(db, { withdrawalId: id, userId: req.user!.id });
         return reply.code(204).send();
+    });
+
+    /* support chat with the admin (antispam limits in the service) */
+    app.get("/me/support", auth, async (req) => listThread(db, req.user!.id));
+    app.post("/me/support", write, async (req, reply) => {
+        const { text } = z
+            .object({ text: z.string().max(2000) })
+            .parse(req.body);
+        const m = await sendUserMessage(db, { userId: req.user!.id, text });
+        return reply.code(201).send(m);
     });
 
     /* relocks (queued until the next settlement) */

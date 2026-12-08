@@ -733,3 +733,24 @@ export const notificationOutbox = pgTable(
         ),
     ],
 );
+
+// User <-> admin support chat, one thread per user. adminId null = from the user.
+export const supportMessages = pgTable(
+    "support_messages",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => users.id),
+        adminId: uuid("admin_id").references(() => admins.id),
+        text: text("text").notNull(),
+        createdAt: createdAt(),
+    },
+    (t) => [index("support_messages_user_idx").on(t.userId, t.createdAt)],
+);
+
+// Single row (id = 1): when the last admin digest went out.
+export const adminDigestState = pgTable("admin_digest_state", {
+    id: integer("id").primaryKey(),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+});
