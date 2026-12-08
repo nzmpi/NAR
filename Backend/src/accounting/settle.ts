@@ -24,6 +24,12 @@ export interface BonusRequest {
     poolKey: Exclude<PoolKey, "manager">;
     amountUsd: bigint;
 }
+// One-time bonus to a whole pool: raises its share price, so every position
+// in it gains in proportion to its value.
+export interface PoolBonusRequest {
+    poolKey: Exclude<PoolKey, "manager">;
+    amountUsd: bigint;
+}
 export interface SettleInput {
     pools: Pools;
     reportedTotalUsd: bigint;
@@ -31,6 +37,7 @@ export interface SettleInput {
     settledAt: bigint; // unix seconds (server time)
     lots?: LotInput[];
     bonuses?: BonusRequest[];
+    poolBonuses?: PoolBonusRequest[];
 }
 export type AllocKind =
     "loss" | "participant_yield" | "manager_excess" | "bonus_out" | "bonus_in";
@@ -56,6 +63,7 @@ export interface SettleResult {
     pnlUsd: bigint;
     allocations: Allocation[];
     bonusMints: BonusMint[];
+    poolBonuses: PoolBonusRequest[];
     lotCredits: LotCredit[];
 }
 
@@ -125,10 +133,12 @@ export function settle(input: SettleInput): SettleResult {
     const bonusMints: BonusMint[] = [];
     const lotMints: LotCredit[] = [];
     const bonuses = input.bonuses ?? [];
+    const poolBonuses = input.poolBonuses ?? [];
+    const anyBonus = bonuses.length > 0 || poolBonuses.length > 0;
 
     if (pnl < 0n) {
         // Same percentage loss everywhere; rounding dust stays with manager.
-        if (bonuses.length) throw new Error("bonuses need positive P&L");
+        if (anyBonus) throw new Error("bonuses need positive P&L");
         for (const k of POOL_KEYS) {
             if (k === "manager") continue;
             pools[k].assets = mulDivFloor(
@@ -159,9 +169,26 @@ export function settle(input: SettleInput): SettleResult {
         pools.manager.assets += managerExcess;
 
         // One-time bonuses: move value manager -> lot's pool, mint to that lot.
-        const bonusTotal = bonuses.reduce((s, b) => s + b.amountUsd, 0n);
+        // Lot and pool bonuses together are paid from this settlement's
+        // manager gain only.
+        const bonusTotal = [...bonuses, ...poolBonuses].reduce(
+            (s, b) => s + b.amountUsd,
+            0n,
+        );
         if (bonusTotal > managerExcess)
             throw new Error("bonuses exceed manager excess");
+        const seen = new Set<string>();
+        for (const b of poolBonuses) {
+            if (b.amountUsd <= 0n) throw new Error("bonus must be positive");
+            if (seen.has(b.poolKey))
+                throw new Error("one bonus per pool per settlement");
+            seen.add(b.poolKey);
+            if (pools[b.poolKey].shares === 0n)
+                throw new Error("bonus pool has no shares");
+            // No shares minted: the pool's price rises for every holder.
+            pools[b.poolKey].assets += b.amountUsd;
+            pools.manager.assets -= b.amountUsd;
+        }
         for (const b of bonuses) {
             if (b.amountUsd <= 0n) throw new Error("bonus must be positive");
             if (pools[b.poolKey].shares === 0n)
@@ -176,16 +203,19 @@ export function settle(input: SettleInput): SettleResult {
                 sharesMinted: r.shares,
             });
         }
-    } else if (bonuses.length) {
+    } else if (anyBonus) {
         throw new Error("bonuses need positive P&L");
     }
 
     const delta = (k: PoolKey) => pools[k].assets - before[k].assets;
     const bonusIn = (k: PoolKey) =>
-        bonusMints
+        [...bonusMints, ...poolBonuses]
             .filter((b) => b.poolKey === k)
             .reduce((s, b) => s + b.amountUsd, 0n);
-    const bonusOut = bonusMints.reduce((s, b) => s + b.amountUsd, 0n);
+    const bonusOut = [...bonusMints, ...poolBonuses].reduce(
+        (s, b) => s + b.amountUsd,
+        0n,
+    );
     for (const k of POOL_KEYS) {
         if (k === "manager") {
             const d = delta(k) + bonusOut;
@@ -231,6 +261,7 @@ export function settle(input: SettleInput): SettleResult {
         pnlUsd: pnl,
         allocations,
         bonusMints,
+        poolBonuses,
         lotCredits: lotMints,
     };
 }

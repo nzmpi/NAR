@@ -10,6 +10,7 @@ import {
     capAllowanceUsd,
     settle,
     type BonusRequest,
+    type PoolBonusRequest,
     type LotInput,
     type SettleResult,
 } from "../accounting/settle.js";
@@ -37,6 +38,8 @@ export interface SettleOptions {
     // (all five pools incl. manager and accumulated fees), in micro-USD.
     reportedTotalUsd: bigint;
     bonuses?: { lotId: string; amountUsd: bigint }[];
+    // One-time bonus to every position in a user pool (raises its price).
+    poolBonuses?: PoolBonusRequest[];
     note?: string;
     kind?: "manual" | "pre_action";
     // Required when the reported total moves NAV by more than LARGE_MOVE_BPS.
@@ -203,7 +206,7 @@ export async function settleInTx(
                   ),
               )
         : [];
-    if (o.bonuses?.length && !o.adminId)
+    if ((o.bonuses?.length || o.poolBonuses?.length) && !o.adminId)
         throw new AppError(
             "Bonuses require an administrator",
             403,
@@ -240,6 +243,7 @@ export async function settleInTx(
             settledAt: toSeconds(now),
             lots: lotInputs,
             bonuses: bonusReqs,
+            poolBonuses: o.poolBonuses,
         });
     } catch (e) {
         throw new AppError((e as Error).message, 400, "settlement_rejected");
@@ -442,6 +446,10 @@ export async function settleInTx(
                     amountUsd: b.amountUsd.toString(),
                     sharesMinted: b.sharesMinted.toString(),
                 })),
+                poolBonuses: result.poolBonuses.map((b) => ({
+                    pool: b.poolKey,
+                    amountUsd: b.amountUsd.toString(),
+                })),
                 convertedLots: converted,
                 note: o.note ?? null,
             },
@@ -517,6 +525,10 @@ export async function previewSettlement(
         })),
         bonuses: s.bonusMints.map((b) => ({
             lotId: b.lotId,
+            pool: b.poolKey,
+            amountUsd: b.amountUsd.toString(),
+        })),
+        poolBonuses: s.poolBonuses.map((b) => ({
             pool: b.poolKey,
             amountUsd: b.amountUsd.toString(),
         })),
