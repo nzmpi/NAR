@@ -107,7 +107,10 @@ function Thread({ t }: { t: SupportThread }) {
                 value={text}
                 maxLength={MAX}
                 rows={3}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                    setText(e.target.value);
+                    reply.rekey();
+                }}
                 className="w-full rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
             />
             <div className="flex items-center justify-between gap-3">
