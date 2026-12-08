@@ -25,9 +25,12 @@ import {
 
 interface Bonus {
     lotId: string;
+    // Set instead of lotId for a bonus to a whole user pool.
+    pool?: string;
     label: string;
     amount: string;
 }
+const USER_POOLS = ["liquid", "lock_1m", "lock_2m", "lock_3m"];
 export function Settlement({ go }: { go: (t: Tab) => void }) {
     const qc = useQueryClient();
     const pools = useQuery({
@@ -48,11 +51,21 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
         reportedTotalUsd,
         confirmLargeMove: checked || undefined,
         note: note || undefined,
-        bonuses: bonuses.length
-            ? bonuses.map((b) => ({
-                  lotId: b.lotId,
-                  amountUsd: parseUnits(b.amount, 6)!.toString(),
-              }))
+        bonuses: bonuses.some((b) => !b.pool)
+            ? bonuses
+                  .filter((b) => !b.pool)
+                  .map((b) => ({
+                      lotId: b.lotId,
+                      amountUsd: parseUnits(b.amount, 6)!.toString(),
+                  }))
+            : undefined,
+        poolBonuses: bonuses.some((b) => b.pool)
+            ? bonuses
+                  .filter((b) => b.pool)
+                  .map((b) => ({
+                      poolKey: b.pool!,
+                      amountUsd: parseUnits(b.amount, 6)!.toString(),
+                  }))
             : undefined,
     });
     // Review runs the settlement on the server and rolls it back.
@@ -195,7 +208,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                             <Input
                                 inputMode="decimal"
                                 value={b.amount}
-                                className="w-28 tnum"
+                                className="!w-28 tnum"
                                 onChange={(e) => {
                                     setBonuses(
                                         bonuses.map((x, j) =>
@@ -239,6 +252,13 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                             setConfirm(false);
                         }}
                         taken={bonuses.map((b) => b.lotId)}
+                    />
+                    <AddPoolBonus
+                        onAdd={(b) => {
+                            setBonuses([...bonuses, b]);
+                            setConfirm(false);
+                        }}
+                        taken={bonuses.map((b) => b.pool ?? "")}
                     />
                 </div>
 
@@ -338,6 +358,60 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
     );
 }
 
+// A one-time bonus to every position in a pool, split by value. Paid from the
+// manager pool's gain, like position bonuses.
+function AddPoolBonus({
+    onAdd,
+    taken,
+}: {
+    onAdd: (b: Bonus) => void;
+    taken: string[];
+}) {
+    const [pool, setPool] = useState("");
+    const [amount, setAmount] = useState("");
+    const amt = parseUnits(amount, 6);
+    return (
+        <div className="flex flex-wrap gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
+            <Select
+                aria-label="Pool"
+                value={pool}
+                onChange={(e) => setPool(e.target.value)}
+            >
+                <option value="">Whole pool…</option>
+                {USER_POOLS.filter((k) => !taken.includes(k)).map((k) => (
+                    <option key={k} value={k}>
+                        {POOL_NAME[k]}
+                    </option>
+                ))}
+            </Select>
+            <Input
+                placeholder="Bonus USD"
+                aria-label="Pool bonus USD"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="!w-32 tnum"
+            />
+            <Button
+                variant="ghost"
+                disabled={!pool || !amt || amt <= 0n}
+                onClick={() => {
+                    onAdd({
+                        lotId: "",
+                        pool,
+                        amount,
+                        label: `${POOL_NAME[pool]} · whole pool`,
+                    });
+                    setPool("");
+                    setAmount("");
+                }}
+            >
+                Add pool bonus
+            </Button>
+        </div>
+    );
+}
+
 function AddBonus({
     onAdd,
     taken,
@@ -427,7 +501,7 @@ function AddBonus({
                         inputMode="decimal"
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        className="w-32 tnum"
+                        className="!w-32 tnum"
                     />
                     <Button
                         disabled={!lot || !amt || amt <= 0n}
@@ -462,6 +536,10 @@ function Review({ p }: { p: SettlementPreview }) {
                 (p.cappedLots
                     ? `; ${p.cappedLots} reached ${p.cappedLots === 1 ? "its" : "their"} yearly cap and keep 1/10 of the part above it`
                     : ""),
+        ...(p.poolBonuses ?? []).map(
+            (b) =>
+                `${POOL_NAME[b.pool] ?? b.pool} gets a $${fmtUsd(b.amountUsd)} bonus from the manager pool, split across its positions by value`,
+        ),
         p.maturedLots > 0 &&
             `${p.maturedLots} matured lock${p.maturedLots === 1 ? "" : "s"} move${p.maturedLots === 1 ? "s" : ""} to Liquid`,
         p.relocksApplied + p.relocksFailed > 0 &&
