@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, loginUrl } from "./lib/api";
 import type {
     AccessRequest,
+    SupportThread,
     AdminDeposit,
     AdminTransfer,
     AdminWithdrawal,
@@ -19,6 +20,7 @@ import { Transfers } from "./screens/Transfers";
 import { Users } from "./screens/Users";
 import { Access } from "./screens/Access";
 import { Setup } from "./screens/Setup";
+import { Support } from "./screens/Support";
 
 const ICON = {
     overview: "M4 19V10M10 19V5M16 19v-6M22 19H2",
@@ -30,6 +32,7 @@ const ICON = {
     settlement: "M5 12l5 5L20 7",
     settlements: "M12 8v4l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4",
     access: "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4",
+    support: "M4 5h16v11H9l-5 4z",
     users: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.5 3.5 5.2",
     setup: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1",
 };
@@ -56,6 +59,7 @@ const GROUPS: { label: string; items: [Tab, string][] }[] = [
     {
         label: "People",
         items: [
+            ["support", "Support chats"],
             ["access", "Access requests"],
             ["users", "Users"],
             ["setup", "Setup"],
@@ -93,7 +97,13 @@ export function useCounts() {
             ),
         refetchInterval: 30_000,
     });
+    const s = useQuery({
+        queryKey: ["admin-support"],
+        queryFn: () => api<SupportThread[]>("/admin/support"),
+        refetchInterval: 30_000,
+    });
     return {
+        support: s.data?.filter((x) => x.unanswered).length ?? 0,
         access: a.data?.length ?? 0,
         withdrawals: w.data?.length ?? 0,
         deposits:
@@ -284,6 +294,7 @@ function Shell({
                             <Overview counts={counts} go={setTab} />
                         )}
                         {tab === "access" && <Access />}
+                        {tab === "support" && <Support />}
                         {tab === "users" && <Users />}
                         {tab === "setup" && <Setup />}
                         {tab === "deposits" && <Deposits />}

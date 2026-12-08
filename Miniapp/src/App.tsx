@@ -8,6 +8,7 @@ import { Deposit } from "./screens/Deposit";
 import { Withdraw } from "./screens/Withdraw";
 import { Relock } from "./screens/Relock";
 import { History } from "./screens/History";
+import { Support } from "./screens/Support";
 
 const TABS = [
     { id: "home", label: "Home", icon: "M4 11l8-7 8 7v9h-5v-6H9v6H4z" },
@@ -27,6 +28,7 @@ const TABS = [
         label: "History",
         icon: "M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4",
     },
+    { id: "support", label: "Support", icon: "M4 5h16v11H9l-5 4z" },
 ] as const;
 export type Tab = (typeof TABS)[number]["id"];
 
@@ -110,6 +112,7 @@ export default function App() {
             {tab === "withdraw" && <Withdraw />}
             {tab === "relock" && <Relock />}
             {tab === "history" && <History />}
+            {tab === "support" && <Support />}
             <nav
                 aria-label="Main"
                 className="fixed inset-x-0 bottom-0 border-t border-[var(--line)] bg-[var(--nav)] pb-[env(safe-area-inset-bottom)]"
