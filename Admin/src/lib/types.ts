@@ -268,6 +268,7 @@ export interface SettlementPreview {
         bonusUsd: string;
     }[];
     bonuses: { lotId: string; pool: string; amountUsd: string }[];
+    poolBonuses: { pool: string; amountUsd: string }[];
     lotsCredited: number;
     cappedLots: number;
     maturedLots: number;
