@@ -1,9 +1,10 @@
 import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { ensureOwnerAdmin } from "./bootstrap.js";
-import { pool } from "./db/index.js";
+import { db, pool } from "./db/index.js";
 import { startScanner } from "./chain/scheduler.js";
 import { startOutbox } from "./services/outbox.js";
+import { runAdminDigest } from "./services/support.js";
 import { startBot } from "./bot/bot.js";
 import { getCreationBytecode } from "./chain/vaultAddress.js";
 
@@ -15,7 +16,7 @@ try {
     await ensureOwnerAdmin();
     await app.listen({ port: config.PORT, host: config.HOST });
     startScanner(app.log);
-    startOutbox(app.log);
+    startOutbox(app.log, () => runAdminDigest(db));
 } catch (error) {
     app.log.error(error);
     await pool.end();

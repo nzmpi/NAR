@@ -53,6 +53,11 @@ import {
     getPortfolio,
 } from "../../services/queries.js";
 import { AppError } from "../../errors.js";
+import {
+    listThread,
+    listThreads,
+    sendAdminReply,
+} from "../../services/support.js";
 import { adminPerformance } from "../../services/history.js";
 import {
     createNextVault,
@@ -732,6 +737,34 @@ export async function adminRoutes(app: FastifyInstance) {
                     );
             });
             return null;
+        }),
+    );
+
+    /* support chats: the reply reaches the user through the bot */
+    app.get("/admin/support", auth, async (req) =>
+        listThreads(
+            db,
+            statusQuery.pick({ limit: true }).parse(req.query).limit,
+        ),
+    );
+    app.get("/admin/support/:id", auth, async (req) =>
+        listThread(db, idParam.parse(req.params).id),
+    );
+    app.post(
+        "/admin/support/:id",
+        auth,
+        once(201, async (req) => {
+            const { id } = idParam.parse(req.params);
+            const { text } = z
+                .object({ text: z.string().max(3900) })
+                .parse(req.body);
+            const m = await sendAdminReply(db, {
+                userId: id,
+                adminId: req.admin!.id,
+                text,
+            });
+            sendQueued(req.log);
+            return m;
         }),
     );
 
