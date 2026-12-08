@@ -78,6 +78,16 @@ const settlementBody = z.object({
         .array(z.object({ lotId: uuid, amountUsd: big }))
         .max(100)
         .optional(),
+    // Bonus to every position in a user pool, split by value.
+    poolBonuses: z
+        .array(
+            z.object({
+                poolKey: z.enum(["liquid", "lock_1m", "lock_2m", "lock_3m"]),
+                amountUsd: big,
+            }),
+        )
+        .max(4)
+        .optional(),
     note: z.string().max(500).optional(),
     confirmLargeMove: z.boolean().optional(),
 });

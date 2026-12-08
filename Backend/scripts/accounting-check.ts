@@ -1,4 +1,8 @@
-import { emptyPools, totalAssets } from "../src/accounting/pools.js";
+import {
+    emptyPools,
+    totalAssets,
+    valueOfShares,
+} from "../src/accounting/pools.js";
 import {
     applyDeposit,
     applyMaturity,
@@ -134,6 +138,100 @@ assert(totalAssets(rb.pools) === 12_500n * U, "bonus: sum == reported");
 assert(
     rb.pools.lock_3m.assets === r.pools.lock_3m.assets + 100n * U,
     "bonus lands in 3m pool",
+);
+
+// Pool bonus 50 to the whole liquid pool: price rises, no shares minted.
+const rp = settle({
+    pools: p,
+    reportedTotalUsd: 12_500n * U,
+    intervalStart: t0,
+    settledAt: t1,
+    lots: lots(),
+    poolBonuses: [{ poolKey: "liquid", amountUsd: 50n * U }],
+});
+assert(totalAssets(rp.pools) === 12_500n * U, "pool bonus: sum == reported");
+assert(
+    rp.pools.liquid.assets === r.pools.liquid.assets + 50n * U &&
+        rp.pools.liquid.shares === r.pools.liquid.shares,
+    "pool bonus raises the pool's value without new shares",
+);
+assert(
+    rp.pools.manager.assets === r.pools.manager.assets - 50n * U,
+    "pool bonus is paid by the manager pool",
+);
+assert(
+    rp.allocations.some(
+        (a) =>
+            a.poolKey === "liquid" &&
+            a.kind === "bonus_in" &&
+            a.amountUsd === 50n * U,
+    ),
+    "pool bonus is recorded as bonus_in",
+);
+// Split by value: two holders of 1/4 and 3/4 of the shares gain 12.5 and 37.5.
+{
+    const s = rp.pools.liquid.shares;
+    const gain = (sh: bigint) =>
+        valueOfShares(rp.pools.liquid, sh) - valueOfShares(r.pools.liquid, sh);
+    const close = (x: bigint, y: bigint) => x - y <= 1n && y - x <= 1n;
+    assert(
+        close(gain(s / 4n), 12_500_000n) &&
+            close(gain((s * 3n) / 4n), 37_500_000n),
+        "pool bonus splits by value",
+    );
+}
+const bad = (o: object, m: string) => {
+    let threw = false;
+    try {
+        settle({
+            pools: p,
+            reportedTotalUsd: 12_500n * U,
+            intervalStart: t0,
+            settledAt: t1,
+            lots: lots(),
+            ...o,
+        });
+    } catch {
+        threw = true;
+    }
+    assert(threw, m);
+};
+bad(
+    { poolBonuses: [{ poolKey: "liquid", amountUsd: 10_000n * U }] },
+    "pool bonus above the manager gain is refused",
+);
+bad(
+    {
+        // Each fits alone; together they exceed the manager gain by 50.
+        poolBonuses: [
+            {
+                poolKey: "liquid",
+                amountUsd: r.pools.manager.assets - p.manager.assets - 50n * U,
+            },
+        ],
+        bonuses: [{ lotId: "K", poolKey: "lock_3m", amountUsd: 100n * U }],
+    },
+    "lot + pool bonuses share one limit",
+);
+bad(
+    {
+        poolBonuses: [
+            { poolKey: "liquid", amountUsd: 1n * U },
+            { poolKey: "liquid", amountUsd: 1n * U },
+        ],
+    },
+    "one bonus per pool",
+);
+bad(
+    { poolBonuses: [{ poolKey: "lock_1m", amountUsd: 1n * U }] },
+    "pool bonus to an empty pool is refused",
+);
+bad(
+    {
+        reportedTotalUsd: 11_000n * U,
+        poolBonuses: [{ poolKey: "liquid", amountUsd: 1n * U }],
+    },
+    "pool bonus needs a profit",
 );
 
 // 8% vs 6% pools, equal NAV: earnings ratio must be 4/3

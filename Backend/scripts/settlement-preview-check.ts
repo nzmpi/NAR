@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { previewSettlement, settleManual } from "../src/services/settlement.js";
 import { readPools } from "../src/services/queries.js";
 import { U, day, ok, rejects, setup } from "./lib/harness.js";
@@ -81,5 +82,34 @@ ok(
 ok(
     p.pools.reduce((t, x) => t + BigInt(x.afterUsd), 0n) === 11_100n * U,
     "preview pool values add up to the reported total",
+);
+// Pool bonus through the service: preview lists it, Confirm records it.
+const pb = {
+    adminId: admin.id,
+    reportedTotalUsd: 11_200n * U,
+    poolBonuses: [{ poolKey: "liquid" as const, amountUsd: 3n * U }],
+    now: day(41),
+};
+const pp = await previewSettlement(db, pb);
+ok(
+    pp.poolBonuses.length === 1 &&
+        pp.poolBonuses[0].amountUsd === String(3n * U),
+    "preview lists the pool bonus",
+);
+const liquidBefore = (await readPools(db)).state.liquid.assets;
+await settleManual(db, pb);
+const st = (await readPools(db)).state.liquid;
+ok(
+    st.assets >= liquidBefore + 3n * U,
+    "recorded: liquid pool gets the pool bonus",
+);
+ok(
+    (
+        await db
+            .select()
+            .from(s.settlementAllocations)
+            .where(eq(s.settlementAllocations.kind, "bonus_in"))
+    ).some((x) => x.amountUsd === String(3n * U)),
+    "recorded: bonus_in allocation for the pool bonus",
 );
 console.log("settlement preview checks passed");
