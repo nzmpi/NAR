@@ -243,8 +243,10 @@ export async function userRoutes(app: FastifyInstance) {
         const { text } = z
             .object({ text: z.string().max(2000) })
             .parse(req.body);
-        const m = await sendUserMessage(db, { userId: req.user!.id, text });
-        return reply.code(201).send(m);
+        const r = await idempotent(req, req.user!.id, 201, () =>
+            sendUserMessage(db, { userId: req.user!.id, text }),
+        );
+        return reply.code(r.status).send(r.body);
     });
 
     /* relocks (queued until the next settlement) */

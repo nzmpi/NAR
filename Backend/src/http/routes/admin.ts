@@ -756,7 +756,7 @@ export async function adminRoutes(app: FastifyInstance) {
         once(201, async (req) => {
             const { id } = idParam.parse(req.params);
             const { text } = z
-                .object({ text: z.string().max(4000) })
+                .object({ text: z.string().max(3900) })
                 .parse(req.body);
             const m = await sendAdminReply(db, {
                 userId: id,

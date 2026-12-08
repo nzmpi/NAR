@@ -148,9 +148,10 @@ export async function sendAdminReply(
 /* Admin digest                                                        */
 /* ------------------------------------------------------------------ */
 
-const DIGEST_GAP_MS = HOUR_MS;
+// Margin: the hourly timer may fire a little early or late.
+const DIGEST_GAP_MS = HOUR_MS - 5 * 60_000;
 
-// At most once per hour, and only when something needing the admin appeared
+// About once per hour at most (55 min gap), and only when something needing the admin appeared
 // since the last digest, every active admin gets one summary message.
 // Returns whether one was queued.
 export function runAdminDigest(database: Database, now = new Date()) {

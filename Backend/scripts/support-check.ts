@@ -124,10 +124,13 @@ ok(out[0].text.includes("New messages (11)"), "digest counts new messages");
 ok(!out[0].text.includes("unanswered chat"), "answered chat not listed");
 await send("help", min(2 * 24 * 60 + 5));
 ok(
-    !(await sup.runAdminDigest(db, min(2 * 24 * 60 + 59))),
+    !(await sup.runAdminDigest(db, min(2 * 24 * 60 + 54))),
     "not within the hour",
 );
-ok(await sup.runAdminDigest(db, min(3 * 24 * 60)), "next hour: sent");
+ok(
+    await sup.runAdminDigest(db, min(2 * 24 * 60 + 56)),
+    "56 min later: sent (timer margin)",
+);
 out = await toAdmins();
 ok(
     out.length === 2 &&
