@@ -12,3 +12,7 @@ docs/
 
 # Dotenv file
 .env
+
+# Coverage output
+coverage/
+lcov.info

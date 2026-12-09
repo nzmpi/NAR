@@ -30,6 +30,25 @@ export interface RelockItemInput {
     max?: boolean; // all remaining available value of the lot
 }
 
+// The lot's yearly cap for `shares` of it. Shares that leave a lot (relock,
+// withdrawal) take their part of the cap, so moving value never adds cap.
+export const capShare = (
+    lot: { shares: string; capBaseUsd: string | null; capUsedUsd: string },
+    shares: bigint,
+) =>
+    lot.capBaseUsd === null
+        ? {}
+        : {
+              capBaseUsd: (
+                  (BigInt(lot.capBaseUsd) * shares) /
+                  BigInt(lot.shares)
+              ).toString(),
+              capUsedUsd: (
+                  (BigInt(lot.capUsedUsd) * shares) /
+                  BigInt(lot.shares)
+              ).toString(),
+          };
+
 const isActiveLock = (key: PoolKey, maturesAt: Date | null, now: Date) =>
     LOCK_KEYS.includes(key as LockKey) &&
     maturesAt !== null &&
@@ -329,18 +348,7 @@ export async function applyPendingRelocks(
                     BigInt(lot.reservedShares) - reserved
                 ).toString(),
                 principalUsd: (BigInt(lot.principalUsd) - carried).toString(),
-                // The cap is split by shares between the part that stays and
-                // the new lot, so relocking never adds cap.
-                ...(lot.capBaseUsd !== null && {
-                    capBaseUsd: (
-                        (BigInt(lot.capBaseUsd) * newShares) /
-                        lotShares
-                    ).toString(),
-                    capUsedUsd: (
-                        (BigInt(lot.capUsedUsd) * newShares) /
-                        lotShares
-                    ).toString(),
-                }),
+                ...capShare(lot, newShares),
                 closedAt: newShares === 0n ? now : null,
                 updatedAt: now,
             })
@@ -359,16 +367,7 @@ export async function applyPendingRelocks(
                 sourceId: item.id,
                 parentLotId: lot.id,
                 capYearStart: lot.capYearStart,
-                ...(lot.capBaseUsd !== null && {
-                    capBaseUsd: (
-                        (BigInt(lot.capBaseUsd) * burnShares) /
-                        lotShares
-                    ).toString(),
-                    capUsedUsd: (
-                        (BigInt(lot.capUsedUsd) * burnShares) /
-                        lotShares
-                    ).toString(),
-                }),
+                ...capShare(lot, burnShares),
             })
             .returning({ id: positionLots.id });
 

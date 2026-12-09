@@ -1,4 +1,10 @@
-import { encodeFunctionData, parseAbi, type Address, type Hex } from "viem";
+import {
+    encodeFunctionData,
+    erc20Abi,
+    parseAbi,
+    type Address,
+    type Hex,
+} from "viem";
 import { getClient } from "./client.js";
 
 export const FACTORY_ABI = parseAbi([
@@ -7,9 +13,6 @@ export const FACTORY_ABI = parseAbi([
     "function transfer(address vault, address to, address[] tokens, uint256[] amounts)",
     "function transferNative(address vault, address to)",
     "function getVault(bytes32 salt) view returns (address)",
-]);
-const ERC20_ABI = parseAbi([
-    "function balanceOf(address) view returns (uint256)",
 ]);
 
 export const encodeDeploy = (salt: Hex): Hex =>
@@ -82,7 +85,7 @@ export async function tokenBalance(
 ): Promise<bigint> {
     return getClient(chainId).readContract({
         address: token as Address,
-        abi: ERC20_ABI,
+        abi: erc20Abi,
         functionName: "balanceOf",
         args: [owner as Address],
     }) as Promise<bigint>;

@@ -37,6 +37,7 @@ import { loadPoolsForUpdate, savePools, type PoolIds } from "./poolStore.js";
 import { settleInTx } from "./settlement.js";
 import type { Database, Tx } from "./types.js";
 import { recordFlow } from "./history.js";
+import { capShare } from "./relocks.js";
 
 export const MIN_WITHDRAWAL_USD = 5n * USD_MICRO;
 
@@ -603,7 +604,10 @@ export function lockWithdrawal(
                 reserved,
                 BigInt(lot.shares) - BigInt(lot.reservedShares),
                 BigInt(a.grossAmountUsd),
-                BigInt(a.earlyFeeUsd) > 0n, // early iff a fee was quoted
+                // Early iff a fee was quoted and the lock has not matured since.
+                BigInt(a.earlyFeeUsd) > 0n &&
+                    lot.maturesAt !== null &&
+                    lot.maturesAt.getTime() > now.getTime(),
                 w.withdrawAll,
             );
             asked += BigInt(a.grossAmountUsd);
@@ -643,6 +647,7 @@ export function lockWithdrawal(
                         BigInt(lot.principalUsd) - carried
                     ).toString(),
                     shares: newShares.toString(),
+                    ...capShare(lot, newShares),
                     reservedShares: (
                         BigInt(lot.reservedShares) - reserved
                     ).toString(),
