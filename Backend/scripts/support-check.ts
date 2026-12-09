@@ -18,7 +18,7 @@ Object.assign(process.env, {
 const fs = await import("node:fs");
 const { PGlite } = await import("@electric-sql/pglite");
 const { drizzle } = await import("drizzle-orm/pglite");
-const { eq, isNotNull } = await import("drizzle-orm");
+const { eq, isNotNull, sql } = await import("drizzle-orm");
 const s = await import("../src/db/schema.js");
 const sup = await import("../src/services/support.js");
 const { pool } = await import("../src/db/index.js");
@@ -161,9 +161,30 @@ ok(
 // Mark done: no longer unanswered, until the user writes again.
 [th] = await sup.listThreads(db);
 ok(th.userId === alice.id && th.unanswered, "alice's chat is unanswered");
-await sup.markThreadDone(db, { userId: alice.id, adminId: admin.id });
+const seen = th.lastAt;
+// A message the admin hasn't seen yet (with µs, as Postgres's now() stores).
+await sup.sendUserMessage(db, {
+    userId: alice.id,
+    text: "are you there?",
+    now: min(8 * 24 * 60),
+});
+await db.execute(
+    sql`update support_messages set created_at = created_at + interval '0.4 milliseconds' where text = 'are you there?'`,
+);
+await sup.markThreadDone(db, {
+    userId: alice.id,
+    adminId: admin.id,
+    before: seen,
+});
 [th] = await sup.listThreads(db);
-ok(!th.unanswered, "done clears unanswered");
+ok(th.unanswered, "done keeps a newer message open");
+await sup.markThreadDone(db, {
+    userId: alice.id,
+    adminId: admin.id,
+    before: th.lastAt,
+});
+[th] = await sup.listThreads(db);
+ok(!th.unanswered, "done clears unanswered (µs created_at)");
 ok(
     (await db.select().from(s.auditLogs)).some(
         (x) => x.action === "support.done",

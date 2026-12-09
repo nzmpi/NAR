@@ -144,10 +144,11 @@ export async function sendAdminReply(
     });
 }
 
-// Marks the user's open messages as needing no reply (audit-logged).
+// Marks the user's open messages up to `before` (the newest the admin saw) as
+// needing no reply (audit-logged). A newer message keeps the chat open.
 export async function markThreadDone(
     database: Database,
-    i: { userId: string; adminId: string; now?: Date },
+    i: { userId: string; adminId: string; before: Date; now?: Date },
 ) {
     return database.transaction(async (tx) => {
         const r = await tx
@@ -158,6 +159,8 @@ export async function markThreadDone(
                     eq(supportMessages.userId, i.userId),
                     isNull(supportMessages.adminId),
                     isNull(supportMessages.handledAt),
+                    // Only what the admin has seen; `before` comes back in ms, Postgres keeps µs.
+                    sql`date_trunc('milliseconds', ${supportMessages.createdAt}) <= ${i.before.toISOString()}::timestamptz`,
                 ),
             )
             .returning({ id: supportMessages.id });

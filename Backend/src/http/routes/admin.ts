@@ -783,9 +783,13 @@ export async function adminRoutes(app: FastifyInstance) {
         "/admin/support/:id/done",
         auth,
         once(204, async (req) => {
+            const { before } = z
+                .object({ before: z.coerce.date() })
+                .parse(req.body);
             await markThreadDone(db, {
                 userId: idParam.parse(req.params).id,
                 adminId: req.admin!.id,
+                before,
             });
             return null;
         }),

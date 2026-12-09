@@ -83,7 +83,12 @@ function Thread({ t }: { t: SupportThread }) {
     // Clears Unanswered without a reply; the next user message sets it again.
     const done = useAction({
         mutationFn: (_: void, key) =>
-            api(`/admin/support/${t.userId}/done`, { method: "POST", key }),
+            api(`/admin/support/${t.userId}/done`, {
+                method: "POST",
+                key,
+                // The newest message shown; anything newer stays unanswered.
+                body: { before: t.lastAt },
+            }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-support"] }),
     });
 
