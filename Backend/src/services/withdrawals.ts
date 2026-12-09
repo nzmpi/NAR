@@ -647,7 +647,6 @@ export function lockWithdrawal(
                         BigInt(lot.principalUsd) - carried
                     ).toString(),
                     shares: newShares.toString(),
-                    ...capShare(lot, newShares),
                     reservedShares: (
                         BigInt(lot.reservedShares) - reserved
                     ).toString(),
@@ -832,6 +831,34 @@ export function markWithdrawalPaid(
                 "underpaid",
             );
         const now = i.now ?? new Date();
+        // The paid shares take their part of each lot's yearly cap, as a
+        // relock does. Here and not at lock, so a rejected or declined lock
+        // (shares returned) keeps its cap.
+        const allocs = await tx
+            .select()
+            .from(withdrawalAllocations)
+            .where(eq(withdrawalAllocations.withdrawalId, w.id));
+        for (const a of allocs) {
+            const [lot] = await tx
+                .select()
+                .from(positionLots)
+                .where(eq(positionLots.id, a.positionLotId))
+                .for("update");
+            if (lot.capBaseUsd === null || BigInt(a.shares) === 0n) continue;
+            const kept = BigInt(lot.shares);
+            await tx
+                .update(positionLots)
+                .set(
+                    capShare(
+                        {
+                            ...lot,
+                            shares: (kept + BigInt(a.shares)).toString(),
+                        },
+                        kept,
+                    ),
+                )
+                .where(eq(positionLots.id, lot.id));
+        }
         await tx
             .update(withdrawals)
             .set({

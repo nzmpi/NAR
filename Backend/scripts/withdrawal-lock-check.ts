@@ -260,18 +260,37 @@ async function fresh() {
     );
 }
 
-// A partial withdrawal takes its part of the lot's yearly cap with it.
+// A paid partial withdrawal takes its part of the lot's yearly cap with it;
+// a rejected lock gives the shares back with the cap untouched.
 {
+    const capBase = async (t: Awaited<ReturnType<typeof fresh>>) => {
+        const [lot] = await t.h.db
+            .select()
+            .from(t.h.s.positionLots)
+            .where(eq(t.h.s.positionLots.userId, t.h.alice.id));
+        return BigInt(lot.capBaseUsd!);
+    };
     const t = await fresh();
     const w = await t.request(500n * U);
     await t.lock(w.withdrawalId, 11_000n * U);
-    const [lot] = await t.h.db
-        .select()
-        .from(t.h.s.positionLots)
-        .where(eq(t.h.s.positionLots.userId, t.h.alice.id));
+    ok(near(await capBase(t), 1_000n * U), "locked: cap not split yet");
+    await t.paid(w.withdrawalId);
     ok(
-        near(BigInt(lot.capBaseUsd!), 500n * U),
-        "partial withdrawal: cap base shrinks with the shares",
+        near(await capBase(t), 500n * U),
+        "paid partial withdrawal: cap base shrinks with the shares",
+    );
+
+    const r = await fresh();
+    const w2 = await r.request(500n * U);
+    await r.lock(w2.withdrawalId, 11_000n * U);
+    await rejectWithdrawal(r.h.db, {
+        withdrawalId: w2.withdrawalId,
+        adminId: r.h.admin.id,
+        reason: "test",
+    });
+    ok(
+        near(await capBase(r), 1_000n * U),
+        "rejected after lock: cap base unchanged",
     );
 }
 
