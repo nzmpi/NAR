@@ -32,6 +32,7 @@ import {
     ingestTransactionByHash,
     reverifyIntentTransfers,
     scanChain,
+    verifyPayoutTx,
     verifySweepTx,
 } from "../../services/transferScanner.js";
 import { previewSettlement, settleManual } from "../../services/settlement.js";
@@ -446,10 +447,12 @@ export async function adminRoutes(app: FastifyInstance) {
                 .select({ userId: withdrawals.userId })
                 .from(withdrawals)
                 .where(eq(withdrawals.id, id));
+            const sentAmount = await verifyPayoutTx(db, id, b.txHash);
             const r = await markWithdrawalPaid(db, {
                 withdrawalId: id,
                 adminId: req.admin!.id,
                 txHash: b.txHash,
+                sentAmount,
             });
             if (w)
                 void notifyUser(

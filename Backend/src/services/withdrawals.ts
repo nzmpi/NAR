@@ -771,7 +771,14 @@ export function rejectWithdrawal(
 // changes amounts.
 export function markWithdrawalPaid(
     database: Database,
-    i: { withdrawalId: string; adminId: string; txHash: string; now?: Date },
+    i: {
+        withdrawalId: string;
+        adminId: string;
+        txHash: string;
+        // From verifyPayoutTx; null/undefined = not verified (test env only).
+        sentAmount?: bigint | null;
+        now?: Date;
+    },
 ) {
     return database.transaction(async (tx) => {
         if (!TX_HASH.test(i.txHash))
@@ -796,6 +803,28 @@ export function markWithdrawalPaid(
                 "The user has not confirmed the new terms yet",
                 409,
                 "awaiting_user",
+            );
+        // The unique index also catches a concurrent reuse.
+        const [used] = await tx
+            .select({ id: withdrawals.id })
+            .from(withdrawals)
+            .where(eq(withdrawals.txHash, i.txHash.toLowerCase()))
+            .limit(1);
+        if (used)
+            throw new AppError(
+                "That transaction is already recorded for another withdrawal",
+                409,
+                "tx_reused",
+            );
+        if (
+            i.sentAmount !== undefined &&
+            i.sentAmount !== null &&
+            i.sentAmount < BigInt(w.payoutAmount)
+        )
+            throw new AppError(
+                "That transaction sends less than the payout",
+                400,
+                "underpaid",
             );
         const now = i.now ?? new Date();
         await tx

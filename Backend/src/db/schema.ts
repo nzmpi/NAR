@@ -483,6 +483,8 @@ export const withdrawals = pgTable(
     },
     (t) => [
         index("withdrawals_user_idx").on(t.userId, t.status),
+        // One payout transaction pays one withdrawal.
+        uniqueIndex("withdrawals_tx_hash_unique").on(t.txHash),
         check(
             "withdrawals_paid_needs_tx",
             sql`${t.status} <> 'paid' OR ${t.txHash} IS NOT NULL`,

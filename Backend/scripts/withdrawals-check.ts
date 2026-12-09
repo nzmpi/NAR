@@ -204,10 +204,27 @@ await rejects(
     }),
     "bad tx hash rejected",
 );
+const w2Row = (
+    await db
+        .select()
+        .from(s.withdrawals)
+        .where(eq(s.withdrawals.id, w2.withdrawalId))
+)[0];
+await rejects(
+    markWithdrawalPaid(db, {
+        withdrawalId: w2.withdrawalId,
+        adminId: admin.id,
+        txHash: h.hash(),
+        sentAmount: BigInt(w2Row.payoutAmount) - 1n,
+    }),
+    "payout tx that sends less is rejected",
+);
+const paidHash = h.hash();
 const paid = await markWithdrawalPaid(db, {
     withdrawalId: w2.withdrawalId,
     adminId: admin.id,
-    txHash: h.hash(),
+    txHash: paidHash,
+    sentAmount: BigInt(w2Row.payoutAmount),
 });
 ok((await status(w2.withdrawalId)) === "paid", "paid");
 ok(paid.grossUsd === 1_100n * U, "gain: exactly the asked gross is paid");
