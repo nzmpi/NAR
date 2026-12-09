@@ -7,8 +7,6 @@ Stablecoin deposit vaults, a ledger, and settlement and withdrawal workflows for
 
 **Try it:** open [@Nar_MiniApp](https://t.me/Nar_MiniApp) in Telegram. Until an admin approves your access request you see a mock Mini App with sample data, so you can click through deposit, withdraw and history without an account or any funds.
 
-> **Testnet only.** It runs on Base Sepolia and Arbitrum Sepolia with test USDC. The contracts and backend are not audited. Do not use real funds. Returns shown in the app are projections, not guarantees.
-
 ## What it does
 
 - **Access.** People ask to join from the Mini App. Until an admin approves them, they see a demo with sample data.
