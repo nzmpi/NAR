@@ -79,6 +79,7 @@ export interface Performance {
     range: string;
     cumulativeReturn: number | null;
     apy: number | null;
+    gainUsd: string; // micro-USD, flow-adjusted
     points: { t: string; balanceUsd: string; index: number }[];
 }
 export interface Intent {

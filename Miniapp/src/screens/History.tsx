@@ -180,7 +180,7 @@ export function History() {
                                   ] as const,
                               ]
                             : []),
-                        ["Network", a?.chainName ?? "—"],
+                        ["Chain", a?.chainName ?? "—"],
                         ["Split", split],
                         ...(d.status === "intent"
                             ? [["Valid until", full(d.expiresAt)] as const]
@@ -221,7 +221,7 @@ export function History() {
                         "Payout",
                         `${formatUnits(w.payoutAmount, a?.decimals ?? 6, 2)} ${a?.symbol ?? ""}`,
                     ],
-                    ["Network", a?.chainName ?? "—"],
+                    ["Chain", a?.chainName ?? "—"],
                     ["To", <Mono>{w.destinationAddress}</Mono>],
                     ...(w.processedAt
                         ? [["Paid", full(w.processedAt)] as const]

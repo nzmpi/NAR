@@ -92,6 +92,8 @@ export function Home({
 }) {
     const [range, setRange] = useState<Range>("1m");
     const [tip, setTip] = useState(false);
+    // Tapping the gain pill switches it between percent and dollars.
+    const [inUsd, setInUsd] = useState(false);
     const tipRef = useRef<HTMLDivElement>(null);
     // Any tap outside the APY pill or its tip closes the tip.
     useEffect(() => {
@@ -115,6 +117,7 @@ export function Home({
     if (pf.error) return <ErrorText error={pf.error} />;
     const p = pf.data!;
     const ret = perf.data?.cumulativeReturn;
+    const gain = BigInt(perf.data?.gainUsd ?? 0);
     const when = RANGES.find((r) => r.id === range)!.when;
     const manager = BigInt(p.managerAvailableUsd);
     const pending = p.pendingDeposits;
@@ -166,12 +169,12 @@ export function Home({
                 </div>
                 {ret !== null && ret !== undefined && (
                     <div>
-                        <span
-                            className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${ret < 0 ? "bg-[#FDE7E4] text-[#B42318]" : "bg-[#E3F4EA] text-[#0F7B4D]"}`}
+                        <button
+                            onClick={() => setInUsd(!inUsd)}
+                            className={`inline-block cursor-pointer rounded-full px-3 py-1 text-sm font-bold ${(inUsd ? gain < 0n : ret < 0) ? "bg-[#FDE7E4] text-[#B42318]" : "bg-[#E3F4EA] text-[#0F7B4D]"}`}
                         >
-                            {ret > 0 ? "+" : ret < 0 ? "−" : ""}
-                            {pct(Math.abs(ret))} {when}
-                        </span>
+                            {signed(ret, inUsd ? gain : null)} {when}
+                        </button>
                     </div>
                 )}
                 <Sparkline
@@ -283,6 +286,15 @@ export function Home({
         </div>
     );
 }
+
+// "+0.71%" or, given dollars, "+$85.20"; each keeps its own sign.
+const signed = (ret: number, usd: bigint | null) => {
+    const n = usd === null ? ret : Number(usd);
+    const sign = n > 0 ? "+" : n < 0 ? "−" : "";
+    return usd === null
+        ? `${sign}${pct(Math.abs(ret))}`
+        : `${sign}$${fmtUsd(usd < 0n ? -usd : usd)}`;
+};
 
 const count = (n: number, what: string) =>
     `${n} ${what}${n === 1 ? "" : "s"} in progress`;

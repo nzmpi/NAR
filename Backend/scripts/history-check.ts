@@ -37,6 +37,10 @@ ok(
     "positive return after a gain",
 );
 ok(up.points.length >= 1, "performance has points");
+ok(
+    up.gainUsd >= 5_495_391n && up.gainUsd <= 5_495_392n,
+    `dollar gain is alice's yield (${up.gainUsd})`,
+);
 // Pool return comes from yield allocations, not the share price (which profit minting leaves flat).
 // Alice's share is 9.090910, but day 30 is the 31st started day, so her cap is
 // 60 * 31/365 = 5.095890; she gets that + 1/10 of the rest = 5.495392.
@@ -74,6 +78,8 @@ ok(
         1e-9,
     "deposit does not change return",
 );
+ok(after.gainUsd === down.gainUsd, "deposit does not change dollar gain");
+ok(down.gainUsd < 0n, "dollar gain is negative after the loss");
 
 // Withdrawal must not change it either: covered by the same flow mechanism (recorded by lockWithdrawal).
 

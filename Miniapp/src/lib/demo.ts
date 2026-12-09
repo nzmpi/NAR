@@ -65,6 +65,7 @@ const GET: Record<string, (q: URLSearchParams) => unknown> = {
             range,
             cumulativeReturn: ret,
             apy: 0.08,
+            gainUsd: M(12000 * ret),
             points: Array.from({ length: 12 }, (_, i) => ({
                 t: at(i - 12),
                 balanceUsd: "0",

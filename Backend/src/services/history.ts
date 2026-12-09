@@ -224,7 +224,7 @@ export async function computePerformance(
             (start.get(a) ?? 0) - (start.get(b) ?? 0) ||
             (a < b ? -1 : 1),
     );
-    const nodes: (Node & { balanceUsd: bigint })[] = [];
+    const nodes: (Node & { balanceUsd: bigint; gainUsd: bigint })[] = [];
     let prevBase = 0n;
     for (const id of ids) {
         const v = value.get(id) ?? 0n;
@@ -235,6 +235,8 @@ export async function computePerformance(
             t: times.get(id)!,
             ratioFromPrev: ratio,
             balanceUsd: v + f,
+            // P&L since the last settlement, before this one's flows.
+            gainUsd: prevBase > 0n ? v - prevBase : 0n,
         });
         prevBase = v + f;
     }
@@ -246,6 +248,10 @@ export async function computePerformance(
         to: s.to,
         cumulativeReturn: s.cumulativeReturn,
         apy: s.apy,
+        // Dollar gain (or loss) in the window; the start point's own gain is before it.
+        gainUsd: nodes
+            .slice(s.startIdx + 1)
+            .reduce((sum, n) => sum + n.gainUsd, 0n),
         points: nodes.slice(s.startIdx).map((n, k) => ({
             t: n.t,
             balanceUsd: n.balanceUsd,

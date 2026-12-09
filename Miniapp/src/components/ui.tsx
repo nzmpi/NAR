@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../lib/api";
+import type { Asset } from "../lib/types";
 import type {
     ButtonHTMLAttributes,
     InputHTMLAttributes,
@@ -86,6 +87,58 @@ export const Field = ({
         {children}
     </label>
 );
+
+// Chain first, then a token on that chain. A new chain picks its first token.
+export function AssetPicker({
+    assets,
+    value,
+    onChange,
+}: {
+    assets: Asset[];
+    value: string; // assetId
+    onChange: (assetId: string) => void;
+}) {
+    const asset = assets.find((a) => a.assetId === value);
+    const chains = assets.filter(
+        (a, i) => assets.findIndex((b) => b.chainUuid === a.chainUuid) === i,
+    );
+    return (
+        <>
+            <Field label="Chain">
+                <Select
+                    value={asset?.chainUuid ?? ""}
+                    onChange={(e) =>
+                        onChange(
+                            assets.find((a) => a.chainUuid === e.target.value)!
+                                .assetId,
+                        )
+                    }
+                >
+                    {chains.map((a) => (
+                        <option key={a.chainUuid} value={a.chainUuid}>
+                            {a.chainName}
+                        </option>
+                    ))}
+                </Select>
+            </Field>
+            <Field label="Token">
+                <Select
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                >
+                    {assets
+                        .filter((a) => a.chainUuid === asset?.chainUuid)
+                        .map((a) => (
+                            // The contract's last digits tell two same-name tokens apart.
+                            <option key={a.assetId} value={a.assetId}>
+                                {`${a.symbol} · …${a.tokenAddress.slice(-4)}`}
+                            </option>
+                        ))}
+                </Select>
+            </Field>
+        </>
+    );
+}
 
 // Small pill button for quick picks (25%, Max, …).
 export const Chip = ({

@@ -13,6 +13,7 @@ import {
     type Vault,
 } from "../lib/types";
 import {
+    AssetPicker,
     Button,
     Card,
     Chip,
@@ -51,9 +52,6 @@ const NO_SPLIT: Record<DepositPool, string> = {
     lock_3m: "",
     manager: "",
 };
-// "Base Sepolia · USDC · …7f3a": chain, token, end of the token contract.
-const assetLabel = (a: Asset) =>
-    `${a.chainName} · ${a.symbol} · …${a.tokenAddress.slice(-4)}`;
 
 export function Deposit() {
     const assets = useQuery({
@@ -84,9 +82,7 @@ export function Deposit() {
     return (
         <div className="flex flex-col gap-3">
             <Header title="Deposit">
-                <span className="opacity-90">
-                    Earn up to 10% a year · minimum ${MIN_USD}
-                </span>
+                <span className="opacity-90">Earn up to 10% a year</span>
             </Header>
             {active.map((i) => (
                 <IntentCard
@@ -129,7 +125,7 @@ function NewDeposit({
         : USER_POOLS;
 
     const asset = assets.find((a) => a.assetId === assetId);
-    // A user can have several vaults on a network (an admin adds them); the
+    // A user can have several vaults on a chain (an admin adds them); the
     // first one is the default.
     const chainVaults = asset
         ? vaults
@@ -155,9 +151,9 @@ function NewDeposit({
     const left = 10000 - total;
     // What still blocks the button, shown as its label.
     const need = !asset
-        ? "Choose a network"
+        ? "Choose a chain"
         : !vault
-          ? "No deposit address on this network yet"
+          ? "No deposit address on this chain yet"
           : !units
             ? "Enter amount to deposit"
             : !usdOk
@@ -223,18 +219,11 @@ function NewDeposit({
     return (
         <>
             <Card className="flex flex-col gap-3.5">
-                <Field label="Network and token">
-                    <Select
-                        value={assetId}
-                        onChange={(e) => setAssetId(e.target.value)}
-                    >
-                        {assets.map((a) => (
-                            <option key={a.assetId} value={a.assetId}>
-                                {assetLabel(a)}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
+                <AssetPicker
+                    assets={assets}
+                    value={assetId}
+                    onChange={setAssetId}
+                />
                 {chainVaults.length > 1 && (
                     <Field label="Deposit address">
                         <Select
@@ -406,7 +395,7 @@ function NewDeposit({
                     );
                 })}
                 <p className="text-xs text-[var(--hint)]">
-                    Locked tiers pay more but charge a{" "}
+                    Locked tiers earn more but charge a{" "}
                     <span className="font-semibold text-[var(--bad)]">
                         10% fee
                     </span>{" "}
@@ -572,7 +561,7 @@ function IntentCard({
                                 {intended} {sym}
                             </b>{" "}
                             on <b>{asset.chainName}</b> to this address. Use
-                            only this network and token.
+                            only this chain and token.
                         </p>
                         <div className="rounded-xl bg-[var(--bg)] px-3.5 py-3 font-mono text-[13px] break-all">
                             {vault.address}
