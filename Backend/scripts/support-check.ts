@@ -158,5 +158,25 @@ ok(
     "digest lists all pending items",
 );
 
+// Mark done: no longer unanswered, until the user writes again.
+[th] = await sup.listThreads(db);
+ok(th.userId === alice.id && th.unanswered, "alice's chat is unanswered");
+await sup.markThreadDone(db, { userId: alice.id, adminId: admin.id });
+[th] = await sup.listThreads(db);
+ok(!th.unanswered, "done clears unanswered");
+ok(
+    (await db.select().from(s.auditLogs)).some(
+        (x) => x.action === "support.done",
+    ),
+    "done is audit-logged",
+);
+await sup.sendUserMessage(db, {
+    userId: alice.id,
+    text: "one more",
+    now: min(9 * 24 * 60),
+});
+[th] = await sup.listThreads(db);
+ok(th.unanswered, "a new message reopens the chat");
+
 await pool.end();
 console.log("support ok");

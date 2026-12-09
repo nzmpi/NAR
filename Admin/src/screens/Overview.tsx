@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { bpsPct, fmtUsd, pct } from "../lib/money";
 import {
     POOL_NAME,
     type AdminPerformance,
+    type AdminPoolUser,
     type AdminPools,
 } from "../lib/types";
 import type { Tab, useCounts } from "../App";
 import {
+    Button,
     ErrorText,
     Hint,
     Panel,
@@ -57,6 +59,8 @@ export function Overview({
     go: (t: Tab) => void;
 }) {
     const [range, setRange] = useState<Range>("1m");
+    // One pool's user list open at a time.
+    const [open, setOpen] = useState<string | null>(null);
     const pools = useQuery({
         queryKey: ["admin-pools"],
         queryFn: () => api<AdminPools>("/admin/pools"),
@@ -80,7 +84,12 @@ export function Overview({
         range === "all"
             ? "all time"
             : RANGES.find((r) => r.id === range)!.label;
-    const loss = perf.data ? BigInt(perf.data.lossUsd) : 0n;
+    // Net P&L: loss is stored negative; bonuses move value between pools and net to zero.
+    const delta = perf.data
+        ? BigInt(perf.data.participantYieldUsd) +
+          BigInt(perf.data.managerExcessUsd) +
+          BigInt(perf.data.lossUsd)
+        : 0n;
     const todo = [
         counts.support > 0 && {
             text: `${counts.support} unanswered chat${counts.support === 1 ? "" : "s"}`,
@@ -163,13 +172,13 @@ export function Overview({
                     stale={perf.isPlaceholderData}
                 />
                 <Stat
-                    label={`Losses · ${rangeLabel}`}
+                    label={`Delta · ${rangeLabel}`}
                     value={
                         perf.data
-                            ? `${loss < 0n ? "−" : ""}$${fmtUsd(loss < 0n ? -loss : loss)}`
+                            ? `${delta < 0n ? "−" : delta > 0n ? "+" : ""}$${fmtUsd(delta < 0n ? -delta : delta)}`
                             : "–"
                     }
-                    color={toneOf(loss)}
+                    color={toneOf(delta)}
                     stale={perf.isPlaceholderData}
                 />
             </section>
@@ -209,59 +218,185 @@ export function Overview({
                                                   total,
                                           ) / 10
                                         : 0;
+                                const canOpen = x.pool !== "manager";
+                                const isOpen = open === x.pool;
                                 return (
-                                    <tr
-                                        key={x.pool}
-                                        className="border-t border-[var(--row)]"
-                                    >
-                                        <td className={`${TD} font-semibold`}>
-                                            {POOL_NAME[x.pool] ?? x.pool}
-                                        </td>
-                                        <td className={`${TD} text-right`}>
-                                            ${fmtUsd(x.assetsUsd)}
-                                        </td>
-                                        <td className={TD}>
-                                            <div
-                                                className="h-1.5 rounded-full bg-[var(--track)]"
-                                                title={`${share}%`}
-                                            >
-                                                <div
-                                                    className="h-1.5 rounded-full bg-[var(--btn)]"
-                                                    style={{
-                                                        width: `${Math.max(0, Math.min(100, share))}%`,
-                                                    }}
-                                                />
-                                            </div>
-                                        </td>
-                                        <td className={`${TD} text-right`}>
-                                            {x.apyBps === null
-                                                ? "–"
-                                                : bpsPct(x.apyBps)}
-                                        </td>
-                                        <td
-                                            className={`${TD} text-right font-medium`}
-                                            style={{
-                                                color:
-                                                    r == null || r === 0
-                                                        ? undefined
-                                                        : r > 0
-                                                          ? "var(--good)"
-                                                          : "var(--bad)",
-                                            }}
+                                    <Fragment key={x.pool}>
+                                        <tr
+                                            onClick={
+                                                canOpen
+                                                    ? () =>
+                                                          setOpen(
+                                                              isOpen
+                                                                  ? null
+                                                                  : x.pool,
+                                                          )
+                                                    : undefined
+                                            }
+                                            className={`border-t border-[var(--row)] ${canOpen ? "cursor-pointer hover:bg-[var(--hover)]" : ""}`}
                                         >
-                                            {r != null && r > 0 ? "+" : ""}
-                                            {pct(r)}
-                                        </td>
-                                        <td className={`${TD} text-right`}>
-                                            {pct(perfBy.get(x.pool)?.apy)}
-                                        </td>
-                                    </tr>
+                                            <td
+                                                className={`${TD} font-semibold`}
+                                            >
+                                                {canOpen ? (
+                                                    <button
+                                                        aria-expanded={isOpen}
+                                                        className="flex cursor-pointer items-center gap-1.5"
+                                                    >
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={`text-[var(--hint)] transition-transform ${isOpen ? "rotate-90" : ""}`}
+                                                        >
+                                                            ›
+                                                        </span>
+                                                        {POOL_NAME[x.pool] ??
+                                                            x.pool}
+                                                    </button>
+                                                ) : (
+                                                    <span className="pl-[18px]">
+                                                        {POOL_NAME[x.pool] ??
+                                                            x.pool}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className={`${TD} text-right`}>
+                                                ${fmtUsd(x.assetsUsd)}
+                                            </td>
+                                            <td className={TD}>
+                                                <div
+                                                    className="h-1.5 rounded-full bg-[var(--track)]"
+                                                    title={`${share}%`}
+                                                >
+                                                    <div
+                                                        className="h-1.5 rounded-full bg-[var(--btn)]"
+                                                        style={{
+                                                            width: `${Math.max(0, Math.min(100, share))}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            </td>
+                                            <td className={`${TD} text-right`}>
+                                                {x.apyBps === null
+                                                    ? "–"
+                                                    : bpsPct(x.apyBps)}
+                                            </td>
+                                            <td
+                                                className={`${TD} text-right font-medium`}
+                                                style={{
+                                                    color:
+                                                        r == null || r === 0
+                                                            ? undefined
+                                                            : r > 0
+                                                              ? "var(--good)"
+                                                              : "var(--bad)",
+                                                }}
+                                            >
+                                                {r != null && r > 0 ? "+" : ""}
+                                                {pct(r)}
+                                            </td>
+                                            <td className={`${TD} text-right`}>
+                                                {pct(perfBy.get(x.pool)?.apy)}
+                                            </td>
+                                        </tr>
+                                        {isOpen && (
+                                            <tr>
+                                                <td
+                                                    colSpan={6}
+                                                    className="bg-[var(--seg)] px-4 py-3"
+                                                >
+                                                    <PoolUsers pool={x.pool} />
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </Fragment>
                                 );
                             })}
                         </tbody>
                     </table>
                 </div>
             </Panel>
+        </div>
+    );
+}
+
+const PAGE_USERS = 5;
+const day = (d: string) => new Date(d).toLocaleDateString();
+
+// Users holding open lots in a pool, 5 at a time.
+function PoolUsers({ pool }: { pool: string }) {
+    const [page, setPage] = useState(0);
+    const q = useQuery({
+        queryKey: ["admin-pool-lots", pool],
+        queryFn: () => api<AdminPoolUser[]>(`/admin/pools/${pool}/lots`),
+    });
+    if (q.isLoading) return <Hint>Loading…</Hint>;
+    if (q.error) return <ErrorText error={q.error} />;
+    const all = q.data!;
+    if (!all.length) return <Hint>No open positions.</Hint>;
+    const from = page * PAGE_USERS;
+    const shown = all.slice(from, from + PAGE_USERS);
+    return (
+        <div className="space-y-3">
+            <ul className="space-y-2">
+                {shown.map((u) => (
+                    <li
+                        key={u.userId}
+                        className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5"
+                    >
+                        <div className="flex items-baseline justify-between gap-3">
+                            <span className="font-semibold">
+                                {u.username
+                                    ? `@${u.username}`
+                                    : `tg ${u.telegramId}`}
+                            </span>
+                            <span className="font-semibold">
+                                ${fmtUsd(u.totalUsd)}
+                            </span>
+                        </div>
+                        <ul className="mt-1 space-y-0.5 text-[13px] text-[var(--hint)]">
+                            {u.lots.map((l) => (
+                                <li
+                                    key={l.lotId}
+                                    className="flex justify-between gap-3"
+                                >
+                                    <span>
+                                        Opened {day(l.openedAt)}
+                                        {l.maturesAt &&
+                                            ` · matures ${day(l.maturesAt)}`}
+                                    </span>
+                                    <span>
+                                        ${fmtUsd(l.valueUsd)} · deposited $
+                                        {fmtUsd(l.principalUsd)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </li>
+                ))}
+            </ul>
+            {all.length > PAGE_USERS && (
+                <div className="flex items-center justify-between gap-3 text-[13px]">
+                    <span className="text-[var(--hint)]">
+                        {from + 1}–{from + shown.length} of {all.length} users
+                    </span>
+                    <div className="flex gap-2">
+                        <Button
+                            variant="ghost"
+                            disabled={page === 0}
+                            onClick={() => setPage(page - 1)}
+                        >
+                            Previous
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            disabled={from + PAGE_USERS >= all.length}
+                            onClick={() => setPage(page + 1)}
+                        >
+                            Next
+                        </Button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

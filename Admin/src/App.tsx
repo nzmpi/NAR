@@ -119,12 +119,13 @@ const tabFromHash = (): Tab => {
 };
 
 const Logo = ({ size }: { size: number }) => (
-    <div
-        className="display flex items-center justify-center rounded-full bg-[var(--btn)] font-semibold text-white"
-        style={{ width: size, height: size, fontSize: size * 0.46 }}
-    >
-        N
-    </div>
+    <img
+        src="/logo.jpg"
+        alt=""
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full"
+    />
 );
 
 export default function App() {
@@ -141,7 +142,10 @@ export default function App() {
     };
     const me = useQuery({
         queryKey: ["admin-me"],
-        queryFn: () => api<{ id: string; telegramId: string }>("/admin/me"),
+        queryFn: () =>
+            api<{ id: string; telegramId: string; username: string | null }>(
+                "/admin/me",
+            ),
         retry: false,
     });
     const logout = useMutation({
@@ -210,7 +214,7 @@ function Shell({
 }: {
     tab: Tab;
     setTab: (t: Tab) => void;
-    me: { telegramId: string };
+    me: { telegramId: string; username: string | null };
     onLogout: () => void;
 }) {
     const counts = useCounts();
@@ -219,12 +223,15 @@ function Shell({
     return (
         <div className="flex min-h-screen flex-col tnum md:flex-row">
             <aside className="flex shrink-0 flex-col gap-6 border-b border-[var(--line)] bg-[var(--nav)] px-3.5 py-5 md:w-[232px] md:border-r md:border-b-0">
-                <div className="flex items-center gap-2.5 px-2.5">
+                <button
+                    onClick={() => setTab("overview")}
+                    className="flex cursor-pointer items-center gap-2.5 self-start px-2.5"
+                >
                     <Logo size={32} />
                     <span className="display text-[17px] font-semibold">
                         NAR Admin
                     </span>
-                </div>
+                </button>
                 <nav
                     aria-label="Main"
                     className="flex flex-wrap gap-4 md:flex-col md:gap-[18px]"
@@ -279,7 +286,10 @@ function Shell({
                         </h1>
                         <div className="flex items-center gap-2.5">
                             <span className="text-[13px] text-[var(--hint)]">
-                                Admin · tg {me.telegramId}
+                                Admin ·{" "}
+                                {me.username
+                                    ? `@${me.username}`
+                                    : `tg ${me.telegramId}`}
                             </span>
                             <button
                                 onClick={onLogout}

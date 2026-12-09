@@ -56,6 +56,69 @@ export async function readPools(database: Database) {
     return { state, keyById };
 }
 
+// Open lots of one user pool, grouped by user, biggest holder first.
+export async function adminPoolLots(database: Database, key: PoolKey) {
+    const { state, keyById } = await readPools(database);
+    const poolId = [...keyById].find(([, k]) => k === key)?.[0];
+    if (!poolId) return [];
+    const rows = await database
+        .select({
+            lotId: positionLots.id,
+            userId: users.id,
+            telegramId: users.telegramId,
+            username: users.username,
+            shares: positionLots.shares,
+            principalUsd: positionLots.principalUsd,
+            openedAt: positionLots.openedAt,
+            maturesAt: positionLots.maturesAt,
+        })
+        .from(positionLots)
+        .innerJoin(users, eq(users.id, positionLots.userId))
+        .where(
+            and(eq(positionLots.poolId, poolId), isNull(positionLots.closedAt)),
+        )
+        .orderBy(positionLots.openedAt);
+    const byUser = new Map<
+        string,
+        {
+            userId: string;
+            telegramId: string;
+            username: string | null;
+            totalUsd: bigint;
+            lots: {
+                lotId: string;
+                valueUsd: bigint;
+                principalUsd: bigint;
+                openedAt: Date;
+                maturesAt: Date | null;
+            }[];
+        }
+    >();
+    for (const r of rows) {
+        const valueUsd = valueOfShares(state[key], BigInt(r.shares));
+        if (valueUsd === 0n) continue;
+        const u = byUser.get(r.userId) ?? {
+            userId: r.userId,
+            telegramId: r.telegramId,
+            username: r.username,
+            totalUsd: 0n,
+            lots: [],
+        };
+        u.totalUsd += valueUsd;
+        u.lots.push({
+            lotId: r.lotId,
+            valueUsd,
+            principalUsd: BigInt(r.principalUsd),
+            openedAt: r.openedAt,
+            maturesAt: r.maturesAt,
+        });
+        byUser.set(r.userId, u);
+    }
+    return [...byUser.values()].sort((a, b) =>
+        a.totalUsd === b.totalUsd ? 0 : a.totalUsd > b.totalUsd ? -1 : 1,
+    );
+}
+
 export function listAssets(database: Database) {
     return database
         .select({

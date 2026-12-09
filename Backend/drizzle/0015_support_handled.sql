@@ -1,0 +1,1 @@
+ALTER TABLE "support_messages" ADD COLUMN "handled_at" timestamp with time zone;

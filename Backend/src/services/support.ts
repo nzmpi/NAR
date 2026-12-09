@@ -97,7 +97,7 @@ export async function listThreads(database: Database, limit = 100) {
             username: users.username,
             lastText: supportMessages.text,
             lastAt: supportMessages.createdAt,
-            unanswered: sql<boolean>`${supportMessages.adminId} is null`,
+            unanswered: sql<boolean>`${supportMessages.adminId} is null and ${supportMessages.handledAt} is null`,
         })
         .from(supportMessages)
         .innerJoin(users, eq(users.id, supportMessages.userId))
@@ -141,6 +141,34 @@ export async function sendAdminReply(
             `Reply from NAR support:\n\n${text}\n\nOpen the app to answer.`,
         );
         return m;
+    });
+}
+
+// Marks the user's open messages as needing no reply (audit-logged).
+export async function markThreadDone(
+    database: Database,
+    i: { userId: string; adminId: string; now?: Date },
+) {
+    return database.transaction(async (tx) => {
+        const r = await tx
+            .update(supportMessages)
+            .set({ handledAt: i.now ?? new Date() })
+            .where(
+                and(
+                    eq(supportMessages.userId, i.userId),
+                    isNull(supportMessages.adminId),
+                    isNull(supportMessages.handledAt),
+                ),
+            )
+            .returning({ id: supportMessages.id });
+        if (!r.length) return;
+        await tx.insert(auditLogs).values({
+            adminId: i.adminId,
+            action: "support.done",
+            entityType: "user",
+            entityId: i.userId,
+            details: { messages: r.length },
+        });
     });
 }
 
