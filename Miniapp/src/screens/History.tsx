@@ -1,3 +1,4 @@
+import { fmtDateTime as full } from "../lib/dates";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
@@ -70,11 +71,6 @@ const when = (t: string) =>
               month: "short",
           });
 
-const full = (t: string) =>
-    new Date(t).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
 const Mono = ({ children }: { children: string }) => (
     <span className="font-mono text-xs break-all">{children}</span>
 );
@@ -217,6 +213,15 @@ export function History() {
                     ["Amount", `$${fmtUsd(w.grossAmountUsd)}`],
                     ["Early fee", `$${fmtUsd(w.earlyFeeUsd)}`],
                     ["You receive", `$${fmtUsd(w.netPayoutUsd)}`],
+                    ...(w.requestedNetUsd &&
+                    w.requestedNetUsd !== w.netPayoutUsd
+                        ? [
+                              [
+                                  "You asked for",
+                                  `$${fmtUsd(w.requestedNetUsd)}`,
+                              ] as const,
+                          ]
+                        : []),
                     [
                         "Payout",
                         `${formatUnits(w.payoutAmount, a?.decimals ?? 6, 2)} ${a?.symbol ?? ""}`,
@@ -233,7 +238,7 @@ export function History() {
                 ask:
                     w.status === "pending" && w.awaitingUserAt
                         ? {
-                              text: `Prices fell since your request and your balance doesn't cover the full amount, so you would now receive $${fmtUsd(w.netPayoutUsd)}. Accept the new amount, or cancel and your funds go back to your positions.`,
+                              text: `Prices fell since your request and your balance doesn't cover the full amount, so you would now receive $${fmtUsd(w.netPayoutUsd)}${w.requestedNetUsd ? ` instead of $${fmtUsd(w.requestedNetUsd)}` : ""}. Accept the new amount, or cancel and your funds go back to your positions.`,
                               label: `Accept $${fmtUsd(w.netPayoutUsd)}`,
                               run: (done) =>
                                   confirmW.mutate(w.id, { onSuccess: done }),

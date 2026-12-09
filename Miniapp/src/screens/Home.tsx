@@ -1,3 +1,4 @@
+import { fmtDate } from "../lib/dates";
 import { useEffect, useRef, useState } from "react";
 import {
     keepPreviousData,
@@ -37,12 +38,6 @@ const RANGES = [
     { id: "all", label: "All", when: "all time" },
 ] as const;
 type Range = (typeof RANGES)[number]["id"];
-const fmtDate = (s: string) =>
-    new Date(s).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-    });
 const PENDING_TEXT: Record<string, string> = {
     intent: "Waiting for your transfer",
     awaiting_user_approval: "Needs your approval",
@@ -270,7 +265,7 @@ export function Home({
                 >
                     <span className="flex items-center justify-between">
                         <span className="font-bold">Manager funds</span>
-                        <span className="rounded-full bg-[var(--mgr)] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                        <span className="rounded-full bg-[var(--mgr)] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[var(--mgr-soft)]">
                             ADMIN
                         </span>
                     </span>

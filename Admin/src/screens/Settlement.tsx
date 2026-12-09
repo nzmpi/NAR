@@ -452,6 +452,7 @@ function AddBonus({
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
             <Input
                 placeholder="Find user (@username or Telegram ID)"
+                aria-label="Find user by @username or Telegram ID"
                 value={search}
                 onChange={(e) => {
                     setSearch(e.target.value);

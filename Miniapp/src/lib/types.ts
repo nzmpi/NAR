@@ -120,6 +120,8 @@ export interface WithdrawalRow {
     grossAmountUsd: string;
     earlyFeeUsd: string;
     netPayoutUsd: string;
+    // Net quoted at request; null on withdrawals made before it was kept.
+    requestedNetUsd: string | null;
     payoutAmount: string;
     status: string;
     rejectionReason: string | null;

@@ -52,14 +52,14 @@ export function Button({
     const v = {
         primary:
             "hero text-white font-bold shadow-[0_8px_20px_rgb(47_91_234/0.25)] disabled:bg-none disabled:bg-[var(--muted-soft)] disabled:text-[var(--hint)] disabled:shadow-none",
-        ghost: "border border-[color-mix(in_srgb,var(--hint)_50%,transparent)] bg-[var(--card)] font-semibold",
-        danger: "border border-[var(--bad)] text-[var(--bad)] font-semibold",
+        ghost: "border border-[color-mix(in_srgb,var(--hint)_50%,transparent)] bg-[var(--card)] font-semibold disabled:opacity-60",
+        danger: "border border-[var(--bad)] text-[var(--bad)] font-semibold disabled:opacity-60",
     }[variant];
     const s = size === "lg" ? "h-14 px-5 text-base" : "h-11 px-5 text-sm";
     return (
         <button
             {...p}
-            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full active:opacity-80 disabled:cursor-not-allowed disabled:opacity-60 ${s} ${v} ${className}`}
+            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full active:opacity-80 disabled:cursor-not-allowed ${s} ${v} ${className}`}
         />
     );
 }

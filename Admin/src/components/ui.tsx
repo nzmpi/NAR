@@ -203,7 +203,7 @@ export function Segmented<T extends string>({
                     >
                         {o.label}
                         {o.count !== undefined && (
-                            <span className="ml-1.5 tnum opacity-70">
+                            <span className="ml-1.5 tnum text-[var(--hint)]">
                                 {o.count}
                             </span>
                         )}

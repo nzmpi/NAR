@@ -1,0 +1,1 @@
+ALTER TABLE "withdrawals" ADD COLUMN "requested_net_usd" numeric(78, 0);

@@ -1,3 +1,4 @@
+import { fmtDateTime } from "../lib/dates";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, newKey } from "../lib/api";
@@ -333,7 +334,8 @@ function NewDeposit({
                                         {LOCK_NOTE[p]}
                                     </span>
                                 </span>
-                                <span className="flex h-10 w-[118px] items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3">
+                                {/* A label, so a tap anywhere in the box focuses the input. */}
+                                <label className="flex h-10 w-[118px] cursor-text items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3">
                                     {mode === "usd" && (
                                         <span className="text-[var(--hint)]">
                                             $
@@ -357,7 +359,7 @@ function NewDeposit({
                                             %
                                         </span>
                                     )}
-                                </span>
+                                </label>
                             </div>
                             <div className="flex items-center gap-1.5">
                                 {(
@@ -526,7 +528,7 @@ function IntentCard({
         <button
             onClick={() => setShowToken(!showToken)}
             aria-expanded={showToken}
-            className="cursor-pointer underline decoration-dotted underline-offset-2"
+            className="inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2"
         >
             {asset.symbol}
         </button>
@@ -577,8 +579,7 @@ function IntentCard({
                             {copied ? "Address copied ✓" : "Copy address"}
                         </Button>
                         <p className="text-xs text-[var(--hint)]">
-                            Valid until {new Date(i.expiresAt).toLocaleString()}
-                            .
+                            Valid until {fmtDateTime(i.expiresAt)}.
                             {!vault.isDeployed &&
                                 " Your vault is created when the deposit is processed; it is safe to send before that."}
                         </p>

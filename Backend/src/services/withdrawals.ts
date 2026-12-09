@@ -296,6 +296,7 @@ export function requestWithdrawal(
                 grossAmountUsd: q.grossUsd.toString(),
                 earlyFeeUsd: q.feeUsd.toString(),
                 netPayoutUsd: q.netUsd.toString(),
+                requestedNetUsd: q.netUsd.toString(),
                 payoutAmount: q.payoutAmount.toString(),
                 status: "pending",
                 withdrawAll: i.withdrawAll ?? false,

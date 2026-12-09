@@ -144,6 +144,7 @@ const GET: Record<string, (q: URLSearchParams) => unknown> = {
             grossAmountUsd: M(300),
             earlyFeeUsd: "0",
             netPayoutUsd: M(300),
+            requestedNetUsd: M(300),
             payoutAmount: "300000000",
             status: "paid",
             rejectionReason: null,
