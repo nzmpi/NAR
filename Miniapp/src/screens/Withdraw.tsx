@@ -5,6 +5,7 @@ import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
 import { POOL_LABEL, type Lot, type WithdrawalQuote } from "../lib/types";
 import { useAssets, usePayoutAddresses, usePortfolio } from "../lib/queries";
 import {
+    AssetPicker,
     Button,
     Card,
     Chip,
@@ -12,7 +13,6 @@ import {
     Field,
     Header,
     Input,
-    Select,
     Skeleton,
     TIER_COLOR,
 } from "../components/ui";
@@ -138,7 +138,7 @@ export function Withdraw() {
     const addrOk = ADDRESS.test(dest.trim());
     // What still blocks the button, shown as its label.
     const need = !asset
-        ? "Choose a network"
+        ? "Choose a chain"
         : !dest.trim()
           ? "Enter your wallet address"
           : !addrOk
@@ -236,16 +236,15 @@ export function Withdraw() {
                         <h2 className="mb-1 text-[15px] font-semibold">
                             Review
                         </h2>
+                        <Row k="Chain" v={asset.chainName} />
                         <Row k="Amount" v={`$${fmtUsd(quote.grossUsd)}`} />
-                        <Row
-                            k="Early withdrawal fee (10%)"
-                            v={
-                                BigInt(quote.feeUsd) > 0n
-                                    ? `−$${fmtUsd(quote.feeUsd)}`
-                                    : "$0"
-                            }
-                            bad={BigInt(quote.feeUsd) > 0n}
-                        />
+                        {BigInt(quote.feeUsd) > 0n && (
+                            <Row
+                                k="Early withdrawal fee (10%)"
+                                v={`−$${fmtUsd(quote.feeUsd)}`}
+                                bad
+                            />
+                        )}
                         <div className="flex justify-between border-t border-[var(--row)] pt-2 font-semibold">
                             <span>You receive</span>
                             <span className="display text-lg">
@@ -281,20 +280,12 @@ export function Withdraw() {
             )}
 
             <Card className="flex flex-col gap-3.5">
-                <Field label="Receive on">
-                    <Select
-                        value={asset?.assetId ?? ""}
-                        onChange={(e) => edit(() => setAssetId(e.target.value))}
-                    >
-                        {assetList.map((a) => (
-                            <option key={a.assetId} value={a.assetId}>
-                                {a.chainName} · {a.symbol} · …
-                                {a.tokenAddress.slice(-4)}
-                            </option>
-                        ))}
-                    </Select>
-                </Field>
-                <Field label="Your wallet address on that network">
+                <AssetPicker
+                    assets={assetList}
+                    value={asset?.assetId ?? ""}
+                    onChange={(id) => edit(() => setAssetId(id))}
+                />
+                <Field label="Your wallet address on that chain">
                     <Input
                         value={dest}
                         onChange={(e) => edit(() => setDest(e.target.value))}
