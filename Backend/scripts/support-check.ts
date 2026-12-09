@@ -115,28 +115,32 @@ ok(
     "user gets the reply via the bot",
 );
 
-// Digest: first run sends (new messages + nothing sent before), to active admins only.
+// Digest: every message so far was answered, so nothing to send.
 const d0 = min(2 * 24 * 60);
-ok(await sup.runAdminDigest(db, d0), "first digest sent");
+const at = (m: number) => new Date(d0.getTime() + m * 60_000);
+ok(!(await sup.runAdminDigest(db, d0)), "answered messages: no digest");
+await send("help", at(5));
+ok(await sup.runAdminDigest(db, at(6)), "open message: digest sent");
 let out = await toAdmins();
 ok(out.length === 1 && out[0].chatId === "1", "only active admins get it");
-ok(out[0].text.includes("New messages (11)"), "digest counts new messages");
-ok(!out[0].text.includes("unanswered chat"), "answered chat not listed");
-await send("help", min(2 * 24 * 60 + 5));
 ok(
-    !(await sup.runAdminDigest(db, min(2 * 24 * 60 + 54))),
-    "not within the hour",
+    out[0].text.includes("1 unanswered chat") &&
+        out[0].text.includes("New messages (1)") &&
+        out[0].text.includes("@alice: help"),
+    "digest summarises the new message",
 );
+await send("help again", at(10));
+ok(!(await sup.runAdminDigest(db, at(6 + 54))), "not within the hour");
 ok(
-    await sup.runAdminDigest(db, min(2 * 24 * 60 + 56)),
+    await sup.runAdminDigest(db, at(6 + 56)),
     "56 min later: sent (timer margin)",
 );
 out = await toAdmins();
 ok(
     out.length === 2 &&
-        out[1].text.includes("1 unanswered chat") &&
-        out[1].text.includes("@alice: help"),
-    "digest summarises the new message",
+        out[1].text.includes("New messages (1)") &&
+        out[1].text.includes("help again"),
+    "next digest has only what is new",
 );
 ok(
     !(await sup.runAdminDigest(db, min(5 * 24 * 60))),
@@ -198,6 +202,38 @@ await sup.sendUserMessage(db, {
 });
 [th] = await sup.listThreads(db);
 ok(th.unanswered, "a new message reopens the chat");
+
+// Digest skips handled messages: "are you there?" was marked done.
+ok(await sup.runAdminDigest(db, min(9 * 24 * 60 + 1)), "open message: sent");
+out = await toAdmins();
+ok(
+    out.at(-1)!.text.includes("New messages (1)") &&
+        out.at(-1)!.text.includes("one more") &&
+        !out.at(-1)!.text.includes("are you there?"),
+    "digest leaves out messages marked done",
+);
+// A message the admin already replied to triggers nothing.
+await send("thanks", min(10 * 24 * 60));
+await sup.sendAdminReply(db, {
+    userId: alice.id,
+    adminId: admin.id,
+    text: "You're welcome",
+    now: min(10 * 24 * 60 + 1),
+});
+ok(
+    !(await sup.runAdminDigest(db, min(10 * 24 * 60 + 2))),
+    "answered message: no digest",
+);
+await send("bye", min(11 * 24 * 60));
+await sup.markThreadDone(db, {
+    userId: alice.id,
+    adminId: admin.id,
+    before: min(11 * 24 * 60),
+});
+ok(
+    !(await sup.runAdminDigest(db, min(11 * 24 * 60 + 2))),
+    "message marked done: no digest",
+);
 
 await pool.end();
 console.log("support ok");
