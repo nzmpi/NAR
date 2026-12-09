@@ -219,6 +219,13 @@ function Shell({
 }) {
     const counts = useCounts();
     const badge: Partial<Record<Tab, number>> = counts;
+    // Keeps the current item in view in the phone menu row. Only on a tab
+    // change: running on every render scrolled the page back to the top.
+    useEffect(() => {
+        document
+            .querySelector('nav[aria-label="Main"] [aria-current="page"]')
+            ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [tab]);
 
     return (
         <div className="flex min-h-screen flex-col tnum md:flex-row">
@@ -253,16 +260,6 @@ function Shell({
                                         key={id}
                                         aria-current={on ? "page" : undefined}
                                         onClick={() => setTab(id)}
-                                        // Keeps the current page's item in view in the phone row.
-                                        ref={
-                                            on
-                                                ? (el) =>
-                                                      el?.scrollIntoView({
-                                                          block: "nearest",
-                                                          inline: "nearest",
-                                                      })
-                                                : undefined
-                                        }
                                         className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full px-3 text-left whitespace-nowrap ${on ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" : "text-[var(--soft)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"}`}
                                     >
                                         <svg
