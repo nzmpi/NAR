@@ -194,7 +194,7 @@ function Row({ r, nav }: { r: AdminWithdrawal; nav?: string }) {
                                 // Prefill from the total now, not from when the card first rendered (#69).
                                 setTotal(
                                     nav
-                                        ? formatUnits(nav, 6, 2).replaceAll(
+                                        ? formatUnits(nav, 6, 6).replaceAll(
                                               ",",
                                               "",
                                           )
