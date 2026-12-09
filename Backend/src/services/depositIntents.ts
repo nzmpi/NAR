@@ -24,7 +24,7 @@ import {
 } from "../accounting/pools.js";
 import { AppError } from "../errors.js";
 import { postLedger, type LedgerLine } from "./ledger.js";
-import { loadPoolsForUpdate, savePools } from "./poolStore.js";
+import { savePools } from "./poolStore.js";
 import { settleInTx } from "./settlement.js";
 import { addMonths } from "./time.js";
 import type { Database, Tx } from "./types.js";
@@ -128,7 +128,12 @@ export function createIntent(database: Database, i: CreateIntentInput) {
                 "bad_allocation",
             );
 
-        const { ids } = await loadPoolsForUpdate(tx);
+        // Pool ids only, no row lock: an intent never waits behind a settlement.
+        const ids = Object.fromEntries(
+            (await tx.select({ key: pools.key, id: pools.id }).from(pools)).map(
+                (p) => [p.key, p.id],
+            ),
+        ) as Record<PoolKey, string>;
         if (i.allocations.some((a) => a.poolKey === "manager")) {
             const [adm] = await tx
                 .select({ id: admins.id })

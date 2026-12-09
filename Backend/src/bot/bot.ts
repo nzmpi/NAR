@@ -8,6 +8,7 @@ import {
     type AccessStatus,
 } from "../services/accessRequests.js";
 import { AppError } from "../errors.js";
+import { accessEnv } from "../http/auth.js";
 
 type Log = {
     error: (...a: unknown[]) => void;
@@ -33,11 +34,7 @@ export function getBot(): Bot {
               }
             : {};
 
-    const env = {
-        appEnv: config.APP_ENV,
-        ownerTelegramId: config.OWNER_TELEGRAM_ID,
-    };
-    const status = (id: number) => accessStatus(db, env, String(id));
+    const status = (id: number) => accessStatus(db, accessEnv, String(id));
     const REQUEST = "access:request";
 
     // People without access see their request status, a button to ask for
@@ -73,7 +70,7 @@ export function getBot(): Bot {
     priv.callbackQuery(REQUEST, async (ctx) => {
         let st: AccessStatus;
         try {
-            st = await requestAccess(db, env, {
+            st = await requestAccess(db, accessEnv, {
                 telegramId: String(ctx.from.id),
                 username: ctx.from.username ?? null,
                 firstName: ctx.from.first_name ?? null,

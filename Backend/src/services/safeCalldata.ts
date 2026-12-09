@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { isAddress, type Address } from "viem";
-import { assets, chains, vaults } from "../db/schema.js";
+import { assets } from "../db/schema.js";
 import { hasRpc } from "../chain/client.js";
 import {
     encodeDeploy,
@@ -9,14 +9,11 @@ import {
     encodeTransferNative,
     tokenBalance,
 } from "../chain/factory.js";
-import {
-    computeVaultAddress,
-    getFactoryAddress,
-    vaultSalt,
-} from "../chain/vaultAddress.js";
+import { getFactoryAddress } from "../chain/vaultAddress.js";
 import { AppError } from "../errors.js";
 import { config } from "../config.js";
 import type { Database } from "./types.js";
+import { loadVaults } from "./vaults.js";
 
 export interface SafeTx {
     to: string;
@@ -40,36 +37,6 @@ function safeBatch(chainId: number, name: string, txs: SafeTx[]) {
             contractInputsValues: null,
         })),
     };
-}
-
-async function loadVaults(database: Database, ids: string[]) {
-    const rows = await database
-        .select({
-            vault: vaults,
-            chainId: chains.chainId,
-        })
-        .from(vaults)
-        .innerJoin(chains, eq(chains.id, vaults.chainId))
-        .where(inArray(vaults.id, ids));
-    if (rows.length !== new Set(ids).size)
-        throw new AppError("Vault not found", 404, "not_found");
-    for (const r of rows) {
-        const salt = vaultSalt(r.vault.userId, r.vault.nonce);
-        // Never produce calldata for an address that does not match the derivation.
-        if (
-            computeVaultAddress(salt).toLowerCase() !==
-            r.vault.address.toLowerCase()
-        )
-            throw new AppError(
-                "Stored vault address does not match its derivation",
-                409,
-                "derivation_mismatch",
-            );
-    }
-    return rows.map((r) => ({
-        ...r,
-        salt: vaultSalt(r.vault.userId, r.vault.nonce),
-    }));
 }
 
 // Factory.deploy(salt) for undeployed vaults of one chain.

@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { config } from "../config.js";
 import { assets, auditLogs, chains, users, vaults } from "../db/schema.js";
 import { hasRpc } from "../chain/client.js";
@@ -109,29 +109,37 @@ export function createNextVault(
     });
 }
 
-async function loadVault(database: Database, vaultId: string) {
-    const [row] = await database
+// Vaults with their chain id and salt. Refuses any whose stored address no
+// longer matches its derivation (changed Factory address or Vault bytecode),
+// so nothing ever acts on or builds calldata for a wrong address.
+export async function loadVaults(database: Database, ids: string[]) {
+    const rows = await database
         .select({
             vault: vaults,
             chainId: chains.chainId,
         })
         .from(vaults)
         .innerJoin(chains, eq(chains.id, vaults.chainId))
-        .where(eq(vaults.id, vaultId))
-        .limit(1);
-    if (!row) throw new AppError("Vault not found", 404, "not_found");
-    const { salt, address } = vaultAddressFor(
-        row.vault.userId,
-        row.vault.nonce,
-    );
-    // Guards against a changed Factory address or Vault bytecode after rows were created.
-    if (address !== row.vault.address.toLowerCase())
-        throw new AppError(
-            "Stored vault address does not match its derivation; check FACTORY_ADDRESS and the Vault artifact",
-            409,
-            "derivation_mismatch",
+        .where(inArray(vaults.id, ids));
+    if (rows.length !== new Set(ids).size)
+        throw new AppError("Vault not found", 404, "not_found");
+    return rows.map((row) => {
+        const { salt, address } = vaultAddressFor(
+            row.vault.userId,
+            row.vault.nonce,
         );
-    return { ...row, salt };
+        if (address !== row.vault.address.toLowerCase())
+            throw new AppError(
+                "Stored vault address does not match its derivation; check FACTORY_ADDRESS and the Vault artifact",
+                409,
+                "derivation_mismatch",
+            );
+        return { ...row, salt };
+    });
+}
+
+async function loadVault(database: Database, vaultId: string) {
+    return (await loadVaults(database, [vaultId]))[0];
 }
 
 // True if the vault exists onchain. Throws if the Factory reports another address.

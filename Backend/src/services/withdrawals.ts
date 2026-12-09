@@ -37,6 +37,7 @@ import { loadPoolsForUpdate, savePools, type PoolIds } from "./poolStore.js";
 import { settleInTx } from "./settlement.js";
 import type { Database, Tx } from "./types.js";
 import { recordFlow } from "./history.js";
+import { capShare } from "./relocks.js";
 
 export const MIN_WITHDRAWAL_USD = 5n * USD_MICRO;
 
@@ -603,7 +604,10 @@ export function lockWithdrawal(
                 reserved,
                 BigInt(lot.shares) - BigInt(lot.reservedShares),
                 BigInt(a.grossAmountUsd),
-                BigInt(a.earlyFeeUsd) > 0n, // early iff a fee was quoted
+                // Early iff a fee was quoted and the lock has not matured since.
+                BigInt(a.earlyFeeUsd) > 0n &&
+                    lot.maturesAt !== null &&
+                    lot.maturesAt.getTime() > now.getTime(),
                 w.withdrawAll,
             );
             asked += BigInt(a.grossAmountUsd);
@@ -827,6 +831,34 @@ export function markWithdrawalPaid(
                 "underpaid",
             );
         const now = i.now ?? new Date();
+        // The paid shares take their part of each lot's yearly cap, as a
+        // relock does. Here and not at lock, so a rejected or declined lock
+        // (shares returned) keeps its cap.
+        const allocs = await tx
+            .select()
+            .from(withdrawalAllocations)
+            .where(eq(withdrawalAllocations.withdrawalId, w.id));
+        for (const a of allocs) {
+            const [lot] = await tx
+                .select()
+                .from(positionLots)
+                .where(eq(positionLots.id, a.positionLotId))
+                .for("update");
+            if (lot.capBaseUsd === null || BigInt(a.shares) === 0n) continue;
+            const kept = BigInt(lot.shares);
+            await tx
+                .update(positionLots)
+                .set(
+                    capShare(
+                        {
+                            ...lot,
+                            shares: (kept + BigInt(a.shares)).toString(),
+                        },
+                        kept,
+                    ),
+                )
+                .where(eq(positionLots.id, lot.id));
+        }
         await tx
             .update(withdrawals)
             .set({

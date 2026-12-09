@@ -482,7 +482,7 @@ function ActivatePanel({
     onDone: () => void;
 }) {
     const [total, setTotal] = useState(
-        nav ? formatUnits(nav, 6, 2).replaceAll(",", "") : "",
+        nav ? formatUnits(nav, 6, 6).replaceAll(",", "") : "",
     );
     const t6 = parseUnits(total, 6);
     const go = useAction({

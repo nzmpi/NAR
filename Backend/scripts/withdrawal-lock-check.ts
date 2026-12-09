@@ -260,5 +260,82 @@ async function fresh() {
     );
 }
 
+// A paid partial withdrawal takes its part of the lot's yearly cap with it;
+// a rejected lock gives the shares back with the cap untouched.
+{
+    const capBase = async (t: Awaited<ReturnType<typeof fresh>>) => {
+        const [lot] = await t.h.db
+            .select()
+            .from(t.h.s.positionLots)
+            .where(eq(t.h.s.positionLots.userId, t.h.alice.id));
+        return BigInt(lot.capBaseUsd!);
+    };
+    const t = await fresh();
+    const w = await t.request(500n * U);
+    await t.lock(w.withdrawalId, 11_000n * U);
+    ok(near(await capBase(t), 1_000n * U), "locked: cap not split yet");
+    await t.paid(w.withdrawalId);
+    ok(
+        near(await capBase(t), 500n * U),
+        "paid partial withdrawal: cap base shrinks with the shares",
+    );
+
+    const r = await fresh();
+    const w2 = await r.request(500n * U);
+    await r.lock(w2.withdrawalId, 11_000n * U);
+    await rejectWithdrawal(r.h.db, {
+        withdrawalId: w2.withdrawalId,
+        adminId: r.h.admin.id,
+        reason: "test",
+    });
+    ok(
+        near(await capBase(r), 1_000n * U),
+        "rejected after lock: cap base unchanged",
+    );
+}
+
+// A lock that matured between request and lock pays no early fee.
+{
+    const h = await setup();
+    await h.deposit(
+        "mgr",
+        10_000n * U,
+        [{ poolKey: "manager", bps: 10_000 }],
+        0n,
+        day(0),
+    );
+    await h.deposit(
+        "alice",
+        1_000n * U,
+        [{ poolKey: "lock_1m", bps: 10_000 }],
+        10_000n * U,
+        day(0),
+    );
+    const [lot] = await h.db
+        .select()
+        .from(h.s.positionLots)
+        .where(eq(h.s.positionLots.userId, h.alice.id));
+    const w = await requestWithdrawal(h.db, {
+        userId: h.alice.id,
+        assetId: h.usdc.id,
+        destinationAddress: DEST,
+        amountUsd: 500n * U,
+        lockSelections: [{ lotId: lot.id, grossUsd: 500n * U }],
+        now: day(29),
+    });
+    ok(w.feeUsd === 50n * U, "active lock at request: fee quoted");
+    const r = await lockWithdrawal(h.db, {
+        withdrawalId: w.withdrawalId,
+        adminId: h.admin.id,
+        reportedTotalUsd: 11_000n * U,
+        now: day(40),
+    });
+    ok(
+        r.feeUsd === 0n && r.netUsd === 500n * U,
+        "matured before lock: no early fee",
+    );
+    await h.checkInvariants("matured before lock");
+}
+
 console.log("withdrawal lock ok");
 process.exit(0);
