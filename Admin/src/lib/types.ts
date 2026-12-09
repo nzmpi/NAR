@@ -28,6 +28,20 @@ export interface AdminPerformance {
     lossUsd: string;
     bonusesPaidUsd: string;
 }
+// GET /admin/pools/:pool/lots: open lots grouped by user, biggest first.
+export interface AdminPoolUser {
+    userId: string;
+    telegramId: string;
+    username: string | null;
+    totalUsd: string;
+    lots: {
+        lotId: string;
+        valueUsd: string;
+        principalUsd: string;
+        openedAt: string;
+        maturesAt: string | null;
+    }[];
+}
 export interface SettlementResult {
     settlementId: string;
     pnlUsd: string;

@@ -744,6 +744,8 @@ export const supportMessages = pgTable(
             .references(() => users.id),
         adminId: uuid("admin_id").references(() => admins.id),
         text: text("text").notNull(),
+        // Set when an admin marks a user message as needing no reply.
+        handledAt: timestamp("handled_at", { withTimezone: true }),
         createdAt: createdAt(),
     },
     (t) => [index("support_messages_user_idx").on(t.userId, t.createdAt)],

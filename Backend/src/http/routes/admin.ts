@@ -50,12 +50,14 @@ import {
     adminListRelocks,
     adminListWithdrawals,
     adminPools,
+    adminPoolLots,
     getPortfolio,
 } from "../../services/queries.js";
 import { AppError } from "../../errors.js";
 import {
     listThread,
     listThreads,
+    markThreadDone,
     sendAdminReply,
 } from "../../services/support.js";
 import { adminPerformance } from "../../services/history.js";
@@ -129,6 +131,14 @@ export async function adminRoutes(app: FastifyInstance) {
 
     /* overview */
     app.get("/admin/pools", auth, async () => adminPools(db));
+    app.get("/admin/pools/:pool/lots", auth, async (req) => {
+        const { pool } = z
+            .object({
+                pool: z.enum(["liquid", "lock_1m", "lock_2m", "lock_3m"]),
+            })
+            .parse(req.params);
+        return adminPoolLots(db, pool);
+    });
     app.get("/admin/users", auth, async (req) =>
         adminListUsers(
             db,
@@ -765,6 +775,23 @@ export async function adminRoutes(app: FastifyInstance) {
             });
             sendQueued(req.log);
             return m;
+        }),
+    );
+
+    // No reply needed: the chat stops counting as unanswered until the next user message.
+    app.post(
+        "/admin/support/:id/done",
+        auth,
+        once(204, async (req) => {
+            const { before } = z
+                .object({ before: z.coerce.date() })
+                .parse(req.body);
+            await markThreadDone(db, {
+                userId: idParam.parse(req.params).id,
+                adminId: req.admin!.id,
+                before,
+            });
+            return null;
         }),
     );
 

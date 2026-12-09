@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../../config.js";
 import { db } from "../../db/index.js";
-import { admins } from "../../db/schema.js";
+import { admins, users } from "../../db/schema.js";
 import {
     buildAuthUrl,
     exchangeCode,
@@ -100,9 +100,12 @@ export async function adminAuthRoutes(app: FastifyInstance) {
         },
     );
 
-    app.get(
-        "/admin/me",
-        { preHandler: requireAdmin },
-        async (req) => req.admin,
-    );
+    app.get("/admin/me", { preHandler: requireAdmin }, async (req) => {
+        // Admins sign in with Telegram; their username lives on the user row, if they have one.
+        const [u] = await db
+            .select({ username: users.username })
+            .from(users)
+            .where(eq(users.telegramId, req.admin!.telegramId));
+        return { ...req.admin, username: u?.username ?? null };
+    });
 }

@@ -80,9 +80,32 @@ function Thread({ t }: { t: SupportThread }) {
         },
     });
 
+    // Clears Unanswered without a reply; the next user message sets it again.
+    const done = useAction({
+        mutationFn: (_: void, key) =>
+            api(`/admin/support/${t.userId}/done`, {
+                method: "POST",
+                key,
+                // The newest message shown; anything newer stays unanswered.
+                body: { before: t.lastAt },
+            }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-support"] }),
+    });
+
     return (
         <Card className="space-y-3 !p-4">
-            <div className="font-semibold">{who(t)}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">{who(t)}</span>
+                {t.unanswered && (
+                    <Button
+                        variant="ghost"
+                        disabled={done.isPending}
+                        onClick={() => done.mutate()}
+                    >
+                        No reply needed
+                    </Button>
+                )}
+            </div>
             {q.isLoading && <Hint>Loading…</Hint>}
             <ErrorText error={q.error} />
             <ul aria-label="Messages" className="flex flex-col gap-2">
@@ -122,7 +145,7 @@ function Thread({ t }: { t: SupportThread }) {
                     Send reply
                 </Button>
             </div>
-            <ErrorText error={reply.error} />
+            <ErrorText error={reply.error ?? done.error} />
         </Card>
     );
 }
