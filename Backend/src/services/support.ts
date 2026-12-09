@@ -254,6 +254,9 @@ export function runAdminDigest(database: Database, now = new Date()) {
                 and(
                     isNull(supportMessages.adminId),
                     gt(supportMessages.createdAt, last),
+                    // Still open: not marked "no reply needed", no admin reply after it.
+                    isNull(supportMessages.handledAt),
+                    sql`not exists (select 1 from support_messages r where r.user_id = ${supportMessages.userId} and r.admin_id is not null and r.created_at > ${supportMessages.createdAt})`,
                 ),
             )
             .orderBy(asc(supportMessages.createdAt));
