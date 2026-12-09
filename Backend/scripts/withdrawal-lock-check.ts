@@ -231,5 +231,34 @@ async function fresh() {
     );
 }
 
+// One payout transaction pays one withdrawal.
+{
+    const t = await fresh();
+    const a = await t.request(100n * U);
+    const b = await t.request(100n * U);
+    await t.lock(a.withdrawalId, 11_000n * U);
+    await t.lock(b.withdrawalId, 10_900n * U);
+    const hash = t.h.hash();
+    const pay = (id: string, txHash: string) =>
+        markWithdrawalPaid(t.h.db, {
+            withdrawalId: id,
+            adminId: t.h.admin.id,
+            txHash,
+        });
+    await pay(a.withdrawalId, hash);
+    await rejects(
+        pay(b.withdrawalId, hash),
+        "a payout tx hash cannot be reused",
+    );
+    await rejects(
+        pay(b.withdrawalId, hash.toUpperCase().replace("0X", "0x")),
+        "reuse is caught in any letter case",
+    );
+    ok(
+        (await t.row(b.withdrawalId)).status === "pending",
+        "second stays pending",
+    );
+}
+
 console.log("withdrawal lock ok");
 process.exit(0);

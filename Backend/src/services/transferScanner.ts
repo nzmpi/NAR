@@ -6,6 +6,7 @@ import {
     depositIntents,
     depositTransfers,
     vaults,
+    withdrawals,
 } from "../db/schema.js";
 import { config } from "../config.js";
 import { getClient, hasRpc } from "../chain/client.js";
@@ -479,6 +480,64 @@ export async function reverifyIntentTransfers(
             "reorged",
         );
     }
+}
+
+// The admin's payout tx must have succeeded and sent the withdrawal's token to
+// its destination address. Returns the amount sent there (token units), or
+// null when the check was skipped (test environment without RPC).
+export async function verifyPayoutTx(
+    database: Database,
+    withdrawalId: string,
+    txHash: string,
+): Promise<bigint | null> {
+    const [r] = await database
+        .select({
+            destination: withdrawals.destinationAddress,
+            token: assets.tokenAddress,
+            chainId: chains.chainId,
+        })
+        .from(withdrawals)
+        .innerJoin(assets, eq(assets.id, withdrawals.assetId))
+        .innerJoin(chains, eq(chains.id, assets.chainId))
+        .where(eq(withdrawals.id, withdrawalId))
+        .limit(1);
+    if (!r) throw new AppError("Withdrawal not found", 404, "not_found");
+    if (!hasRpc(r.chainId)) {
+        if (config.APP_ENV === "prod")
+            throw new AppError(
+                "No RPC configured for this chain",
+                503,
+                "no_rpc",
+            );
+        return null;
+    }
+    const tx = await getTransfersInTx(r.chainId, txHash);
+    if (!tx.found)
+        throw new AppError(
+            "Payout transaction not found onchain",
+            404,
+            "tx_not_found",
+        );
+    if (!tx.success)
+        throw new AppError(
+            "Payout transaction failed onchain",
+            400,
+            "tx_failed",
+        );
+    const sent = tx.transfers
+        .filter(
+            (t) =>
+                t.token.toLowerCase() === r.token.toLowerCase() &&
+                t.to.toLowerCase() === r.destination.toLowerCase(),
+        )
+        .reduce((s, t) => s + t.amount, 0n);
+    if (sent === 0n)
+        throw new AppError(
+            "That transaction does not send this withdrawal's token to its address",
+            400,
+            "not_a_payout",
+        );
+    return sent;
 }
 
 // The operator's sweep tx must have succeeded and moved the intent's token out
