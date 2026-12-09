@@ -457,6 +457,9 @@ export const withdrawals = pgTable(
         grossAmountUsd: bigAmount("gross_amount_usd").notNull(),
         earlyFeeUsd: bigAmount("early_fee_usd").notNull().default("0"),
         netPayoutUsd: bigAmount("net_payout_usd").notNull(),
+        // Net quoted at request. The lock rewrites the amounts above, never
+        // this, so the user sees what they asked for. Null on older rows.
+        requestedNetUsd: bigAmount("requested_net_usd"),
         // Token units paid out (1 USD = 1 token for now).
         payoutAmount: bigAmount("payout_amount").notNull(),
         status: text("status").notNull().default("pending"),

@@ -28,11 +28,12 @@
     --track: #e3e7ee;
     --hero-a: #2f5bea;
     --hero-b: #7a4fe0;
-    --t0: #2f5bea;
-    --t1: #0f9d6b;
-    --t2: #c9780e;
-    --t3: #7a4fe0;
-    --mgr: #9a6a00;
+    /* Tier colors are also chip text on a 15% tint of themselves: >= 4.5:1. */
+    --t0: #2e58e3;
+    --t1: #0b744f;
+    --t2: #94580a;
+    --t3: #734ad3;
+    --mgr: #885e00;
     --mgr-soft: #fff8e6;
     --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6472' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     color-scheme: light;

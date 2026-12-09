@@ -120,6 +120,13 @@
       "when": 1796851927448,
       "tag": "0016_withdrawal_tx_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796857657142,
+      "tag": "0017_withdrawal_requested_net",
+      "breakpoints": true
     }
   ]
 }

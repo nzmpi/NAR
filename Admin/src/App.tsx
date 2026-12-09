@@ -222,7 +222,8 @@ function Shell({
 
     return (
         <div className="flex min-h-screen flex-col tnum md:flex-row">
-            <aside className="flex shrink-0 flex-col gap-6 border-b border-[var(--line)] bg-[var(--nav)] px-3.5 py-5 md:w-[232px] md:border-r md:border-b-0">
+            {/* Phones: the menu is one row that scrolls sideways, so each page starts near the top. */}
+            <aside className="flex min-w-0 shrink-0 flex-col gap-3 border-b border-[var(--line)] bg-[var(--nav)] px-3.5 py-3 md:w-[232px] md:gap-6 md:border-r md:border-b-0 md:py-5">
                 <button
                     onClick={() => setTab("overview")}
                     className="flex cursor-pointer items-center gap-2.5 self-start px-2.5"
@@ -234,11 +235,14 @@ function Shell({
                 </button>
                 <nav
                     aria-label="Main"
-                    className="flex flex-wrap gap-4 md:flex-col md:gap-[18px]"
+                    className="-mx-3.5 flex gap-1 overflow-x-auto px-3.5 md:mx-0 md:flex-col md:gap-[18px] md:overflow-visible md:px-0"
                 >
                     {GROUPS.map((g) => (
-                        <div key={g.label} className="flex flex-col gap-0.5">
-                            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--hint)] uppercase">
+                        <div
+                            key={g.label}
+                            className="flex shrink-0 gap-0.5 md:flex-col"
+                        >
+                            <div className="hidden px-3 pb-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--hint)] uppercase md:block">
                                 {g.label}
                             </div>
                             {g.items.map(([id, label]) => {
@@ -249,7 +253,17 @@ function Shell({
                                         key={id}
                                         aria-current={on ? "page" : undefined}
                                         onClick={() => setTab(id)}
-                                        className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-full px-3 text-left ${on ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" : "text-[var(--soft)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"}`}
+                                        // Keeps the current page's item in view in the phone row.
+                                        ref={
+                                            on
+                                                ? (el) =>
+                                                      el?.scrollIntoView({
+                                                          block: "nearest",
+                                                          inline: "nearest",
+                                                      })
+                                                : undefined
+                                        }
+                                        className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full px-3 text-left whitespace-nowrap ${on ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" : "text-[var(--soft)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"}`}
                                     >
                                         <svg
                                             width="18"

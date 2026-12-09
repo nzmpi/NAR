@@ -103,6 +103,11 @@ async function fresh() {
     const r = await t.lock(w.withdrawalId, 10_780n * U);
     ok(r.awaitingUser, "payout > 1% short: waits for the user");
     ok(near(r.netUsd, 980n * U), "payout > 1% short: new net 980");
+    ok(
+        (await t.row(w.withdrawalId)).requestedNetUsd ===
+            (1_000n * U).toString(),
+        "payout > 1% short: the asked net is kept for the user to compare",
+    );
     await rejects(
         t.paid(w.withdrawalId),
         "cannot mark paid before the user confirms",

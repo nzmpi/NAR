@@ -143,9 +143,10 @@ export function Overview({
 
             <section
                 aria-label="Key figures"
-                className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3"
+                // Fixed columns so the three stats never leave one card alone on a row.
+                className="grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-5"
             >
-                <div className="col-span-full flex min-w-0 flex-col gap-1.5 rounded-2xl border border-[var(--hero-line)] bg-[var(--hero)] p-5 sm:col-span-2">
+                <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl border border-[var(--hero-line)] bg-[var(--hero)] p-5 sm:col-span-3 xl:col-span-2">
                     <div className="text-[13px] font-medium text-[var(--hero-label)]">
                         Total managed
                     </div>

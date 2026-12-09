@@ -1,3 +1,4 @@
+import { fmtDate } from "../lib/dates";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, newKey } from "../lib/api";
@@ -123,7 +124,7 @@ function LotRelock({ lot }: { lot: Lot }) {
                     </span>
                     <span className="block text-xs text-[var(--hint)]">
                         {lot.maturesAt
-                            ? `${active(lot) ? "Unlocks" : "Unlocked"} ${new Date(lot.maturesAt).toLocaleDateString()}`
+                            ? `${active(lot) ? "Unlocks" : "Unlocked"} ${fmtDate(lot.maturesAt)}`
                             : "No lock"}
                     </span>
                 </span>
