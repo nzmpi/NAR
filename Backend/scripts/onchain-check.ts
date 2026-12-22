@@ -42,7 +42,7 @@ Object.assign(process.env, {
 const { eq } = await import("drizzle-orm");
 const { ok, setup, U, day } = await import("./lib/harness.js");
 const { TRANSFER_EVENT } = await import("../src/chain/transfers.js");
-const { activateDeposit, createIntent, recordSweep } =
+const { activateDeposit, createIntent, expireStaleIntents, recordSweep } =
     await import("../src/services/depositIntents.js");
 const { requestWithdrawal } = await import("../src/services/withdrawals.js");
 const { adminPools } = await import("../src/services/queries.js");
@@ -206,6 +206,25 @@ const paid: Log = { from: USER, to: VAULT, amount: 100n * U };
     const r = await attach(id, tx);
     ok(r.attached === 1, "back onchain: attached again");
     await reverifyIntentTransfers(db, id);
+}
+
+// The same for a request past its 24 hours: it gets a new day, so the
+// transaction can still be added again and the cleanup leaves it alone.
+{
+    const id = await intent();
+    const tx = h.hash();
+    mine(tx, 16, [paid]);
+    await attach(id, tx);
+    await db
+        .update(s.depositIntents)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(s.depositIntents.id, id));
+    receipts.delete(tx);
+    await fails(reverifyIntentTransfers(db, id), "reorged", "old: refused");
+    await expireStaleIntents(db);
+    ok((await status(id)) === "intent", "old: not expired by the cleanup");
+    mine(tx, 20, [paid]);
+    ok((await attach(id, tx)).attached === 1, "old: attached again");
 }
 
 // Gone after the sweep was recorded: every retry is refused.

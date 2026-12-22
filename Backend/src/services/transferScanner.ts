@@ -19,7 +19,11 @@ import {
     type ChainTransfer,
 } from "../chain/transfers.js";
 import { AppError } from "../errors.js";
-import { autoMatchTransfer, matchTransfer } from "./depositIntents.js";
+import {
+    INTENT_TTL_MS,
+    autoMatchTransfer,
+    matchTransfer,
+} from "./depositIntents.js";
 import type { Database } from "./types.js";
 
 interface ChainRow {
@@ -496,7 +500,12 @@ export async function reverifyIntentTransfers(
         if (gone.length === transfers.length)
             await tx
                 .update(depositIntents)
-                .set({ status: "intent", updatedAt: new Date() })
+                .set({
+                    status: "intent",
+                    // A fresh day: matching refuses expired requests.
+                    expiresAt: new Date(Date.now() + INTENT_TTL_MS),
+                    updatedAt: new Date(),
+                })
                 .where(eq(depositIntents.id, intentId));
     });
     throw new AppError(
