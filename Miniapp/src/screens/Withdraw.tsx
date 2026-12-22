@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, newKey } from "../lib/api";
+import { fmtDate } from "../lib/dates";
 import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
 import { POOL_LABEL, type Lot, type WithdrawalQuote } from "../lib/types";
 import { useAssets, usePayoutAddresses, usePortfolio } from "../lib/queries";
@@ -22,11 +23,6 @@ const ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 const avail = (l: Lot) => BigInt(l.valueUsd) - BigInt(l.reservedUsd);
 const isActiveLock = (l: Lot) =>
     l.pool !== "liquid" && !!l.maturesAt && new Date(l.maturesAt) > new Date();
-const shortDate = (s: string) =>
-    new Date(s).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-    });
 
 export function Withdraw() {
     const qc = useQueryClient();
@@ -370,7 +366,7 @@ export function Withdraw() {
                                 </span>
                                 <span className="block text-xs text-[var(--hint)]">
                                     up to ${fmtUsd(avail(l))}
-                                    {` · unlocks ${shortDate(l.maturesAt!)}`}
+                                    {` · unlocks ${fmtDate(l.maturesAt!)}`}
                                 </span>
                             </span>
                             <input

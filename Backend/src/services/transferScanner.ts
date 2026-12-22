@@ -14,13 +14,16 @@ import { erc20Abi, type Address } from "viem";
 import {
     getBlockTimestamp,
     getHead,
-    getReceiptOrNull,
     getTransfersInRange,
     getTransfersInTx,
     type ChainTransfer,
 } from "../chain/transfers.js";
 import { AppError } from "../errors.js";
-import { autoMatchTransfer, matchTransfer } from "./depositIntents.js";
+import {
+    INTENT_TTL_MS,
+    autoMatchTransfer,
+    matchTransfer,
+} from "./depositIntents.js";
 import type { Database } from "./types.js";
 
 interface ChainRow {
@@ -417,8 +420,11 @@ export async function ingestTransactionByHash(
     return rows;
 }
 
-// A transfer must still be on the canonical chain before it can be swept or
-// activated. A missing or reorganized transfer is rejected and cannot become active.
+// Every transfer of the intent must still be onchain before it is swept or
+// activated. A reorg can move a valid transaction to another block (and log
+// index): the row then follows it. A transfer that is really gone blocks the
+// action every time. Before the sweep its row is also deleted, so the same
+// transaction can be recorded again if it comes back.
 export async function reverifyIntentTransfers(
     database: Database,
     intentId: string,
@@ -436,50 +442,77 @@ export async function reverifyIntentTransfers(
     const transfers = await database
         .select()
         .from(depositTransfers)
-        .where(eq(depositTransfers.intentId, intentId));
-    let bad = 0;
+        .where(
+            and(
+                eq(depositTransfers.intentId, intentId),
+                ne(depositTransfers.status, "rejected"),
+            ),
+        );
+    const gone: string[] = [];
     for (const t of transfers) {
-        if (t.status === "rejected" || !t.blockHash) continue;
-        const receipt = await getReceiptOrNull(r.chainId, t.txHash);
-        const ok =
-            !!receipt &&
-            receipt.status === "success" &&
-            receipt.blockHash === t.blockHash &&
-            receipt.logs.some((l) => l.logIndex === t.logIndex);
-        if (!ok) {
-            await database
-                .update(depositTransfers)
-                .set({ status: "rejected" })
-                .where(eq(depositTransfers.id, t.id));
-            bad++;
-        }
-    }
-    if (bad) {
-        const left = await database
-            .select({ id: depositTransfers.id })
-            .from(depositTransfers)
-            .where(
-                and(
-                    eq(depositTransfers.intentId, intentId),
-                    eq(depositTransfers.status, "pending_review"),
-                ),
-            );
-        if (!left.length)
-            await database
-                .update(depositIntents)
-                .set({ status: "intent", updatedAt: new Date() })
+        const tx = await getTransfersInTx(r.chainId, t.txHash);
+        const same = (tx.found && tx.success ? tx.transfers : []).filter(
+            (x) =>
+                x.token.toLowerCase() === r.intent.tokenAddress.toLowerCase() &&
+                x.to.toLowerCase() === r.vaultAddress.toLowerCase() &&
+                x.from.toLowerCase() === t.fromAddress &&
+                x.amount === BigInt(t.amount),
+        );
+        let now = same.find((x) => x.logIndex === t.logIndex);
+        if (!now && same.length) {
+            // Moved: take a log index that no other recorded transfer holds.
+            const rows = await database
+                .select({ logIndex: depositTransfers.logIndex })
+                .from(depositTransfers)
                 .where(
                     and(
-                        eq(depositIntents.id, intentId),
-                        eq(depositIntents.status, "transfer_detected"),
+                        eq(depositTransfers.chainId, t.chainId),
+                        eq(depositTransfers.txHash, t.txHash),
                     ),
                 );
-        throw new AppError(
-            "A transfer is no longer on the canonical chain",
-            409,
-            "reorged",
-        );
+            const held = new Set(rows.map((x) => x.logIndex));
+            now = same.find((x) => !held.has(x.logIndex));
+        }
+        if (!now) gone.push(t.id);
+        else if (now.blockHash !== t.blockHash || now.logIndex !== t.logIndex)
+            await database
+                .update(depositTransfers)
+                .set({
+                    blockHash: now.blockHash,
+                    blockNumber: now.blockNumber.toString(),
+                    logIndex: now.logIndex,
+                })
+                .where(eq(depositTransfers.id, t.id));
     }
+    if (transfers.length && !gone.length) return;
+
+    await database.transaction(async (tx) => {
+        const [intent] = await tx
+            .select({ status: depositIntents.status })
+            .from(depositIntents)
+            .where(eq(depositIntents.id, intentId))
+            .for("update");
+        if (intent.status !== "transfer_detected") return;
+        if (gone.length)
+            await tx
+                .delete(depositTransfers)
+                .where(inArray(depositTransfers.id, gone));
+        if (gone.length === transfers.length)
+            await tx
+                .update(depositIntents)
+                .set({
+                    status: "intent",
+                    // A fresh day: matching refuses expired requests.
+                    expiresAt: new Date(Date.now() + INTENT_TTL_MS),
+                    updatedAt: new Date(),
+                })
+                .where(eq(depositIntents.id, intentId));
+    });
+    throw new AppError(
+        "A transfer of this deposit is not onchain right now. If its transaction comes back, add it again by hash.",
+        409,
+        "reorged",
+    );
 }
 
 // The admin's payout tx must have succeeded and sent the withdrawal's token to

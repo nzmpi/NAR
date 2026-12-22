@@ -9,6 +9,7 @@ import {
     Card,
     ErrorText,
     Hint,
+    InTransit,
     Input,
     PAGE,
     Segmented,
@@ -50,11 +51,7 @@ export function Withdrawals() {
             {q.data?.length === 0 && <Hint>Nothing here.</Hint>}
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] items-start gap-3">
                 {q.data?.map((r) => (
-                    <Row
-                        key={r.withdrawal.id}
-                        r={r}
-                        nav={pools.data?.totalAssetsUsd}
-                    />
+                    <Row key={r.withdrawal.id} r={r} pools={pools.data} />
                 ))}
             </div>
             <ShowMore
@@ -66,7 +63,8 @@ export function Withdrawals() {
     );
 }
 
-function Row({ r, nav }: { r: AdminWithdrawal; nav?: string }) {
+function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
+    const nav = pools?.totalAssetsUsd;
     const qc = useQueryClient();
     const w = r.withdrawal;
     const [mode, setMode] = useState<"" | "lock" | "pay" | "reject">("");
@@ -240,6 +238,7 @@ function Row({ r, nav }: { r: AdminWithdrawal; nav?: string }) {
                             className="tnum mt-1"
                         />
                     </label>
+                    <InTransit pools={pools} />
                     {big && (
                         <label className="flex items-center gap-2.5 rounded-xl bg-[var(--warn-soft)] px-3.5 py-3 text-sm font-medium text-[var(--warn)]">
                             <input

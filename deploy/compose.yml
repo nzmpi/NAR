@@ -9,6 +9,7 @@ services:
         environment:
             HOST: 0.0.0.0 # reachable from caddy; .env.example has 127.0.0.1
         restart: unless-stopped
+        stop_grace_period: 30s # let running requests finish
 
     caddy:
         image: caddy:2

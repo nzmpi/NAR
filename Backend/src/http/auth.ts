@@ -70,15 +70,22 @@ export async function requireUser(req: FastifyRequest) {
             : new AppError("Not invited", 403, "not_allowlisted");
 
     const username = req.tg!.username;
-    await db
-        .insert(users)
-        .values({ telegramId, username })
-        .onConflictDoNothing({ target: users.telegramId });
-    const [u] = await db
-        .select()
-        .from(users)
-        .where(eq(users.telegramId, telegramId))
-        .limit(1);
+    const find = async () =>
+        (
+            await db
+                .select()
+                .from(users)
+                .where(eq(users.telegramId, telegramId))
+                .limit(1)
+        )[0];
+    let u = await find();
+    if (!u) {
+        await db
+            .insert(users)
+            .values({ telegramId, username })
+            .onConflictDoNothing({ target: users.telegramId });
+        u = await find();
+    }
     if (!u) throw new AppError("Unauthorized", 401, "unauthorized");
     if (u.isBlocked) throw new AppError("Account blocked", 403, "blocked");
     if (u.username !== username)

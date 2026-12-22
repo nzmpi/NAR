@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
+import { downloadJson } from "../lib/download";
 import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
 import type { AdminDeposit, AdminPools, SweepBatch } from "../lib/types";
 import {
@@ -9,6 +10,7 @@ import {
     Card,
     ErrorText,
     Hint,
+    InTransit,
     Input,
     Segmented,
     Warn,
@@ -92,11 +94,7 @@ export function Deposits() {
             {!q.isLoading && rows.length === 0 && <Hint>Nothing here.</Hint>}
             <div className="space-y-3">
                 {rows.map((d) => (
-                    <DepositRow
-                        key={d.intent.id}
-                        d={d}
-                        nav={pools.data?.totalAssetsUsd}
-                    />
+                    <DepositRow key={d.intent.id} d={d} pools={pools.data} />
                 ))}
             </div>
             <ShowMore
@@ -151,7 +149,7 @@ function CheckVaults() {
     );
 }
 
-function DepositRow({ d, nav }: { d: AdminDeposit; nav?: string }) {
+function DepositRow({ d, pools }: { d: AdminDeposit; pools?: AdminPools }) {
     const qc = useQueryClient();
     const i = d.intent;
     const [panel, setPanel] = useState<
@@ -272,7 +270,7 @@ function DepositRow({ d, nav }: { d: AdminDeposit; nav?: string }) {
             {panel === "batch" && <BatchPanel d={d} />}
             {panel === "sweep" && <SweepPanel d={d} onDone={refresh} />}
             {panel === "activate" && (
-                <ActivatePanel d={d} nav={nav} onDone={refresh} />
+                <ActivatePanel d={d} pools={pools} onDone={refresh} />
             )}
             {panel === "reject" && <RejectPanel d={d} onDone={refresh} />}
         </Card>
@@ -337,16 +335,8 @@ function BatchPanel({ d }: { d: AdminDeposit }) {
     });
     const b = build.data;
     const json = b ? JSON.stringify(b.safeBatch, null, 2) : "";
-    const download = () => {
-        const url = URL.createObjectURL(
-            new Blob([json], { type: "application/json" }),
-        );
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `sweep-${d.vaultAddress.slice(0, 8)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-    };
+    const download = () =>
+        downloadJson(`sweep-${d.vaultAddress.slice(0, 8)}.json`, b!.safeBatch);
     return (
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
             <Hint>
@@ -474,13 +464,14 @@ function SweepPanel({ d, onDone }: { d: AdminDeposit; onDone: () => void }) {
 
 function ActivatePanel({
     d,
-    nav,
+    pools,
     onDone,
 }: {
     d: AdminDeposit;
-    nav?: string;
+    pools?: AdminPools;
     onDone: () => void;
 }) {
+    const nav = pools?.totalAssetsUsd;
     const [total, setTotal] = useState(
         nav ? formatUnits(nav, 6, 6).replaceAll(",", "") : "",
     );
@@ -510,6 +501,7 @@ function ActivatePanel({
                     className="mt-1 tnum"
                 />
             </label>
+            <InTransit pools={pools} />
             <ErrorText error={go.error} />
             <Button
                 disabled={t6 === null || go.isPending}

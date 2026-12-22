@@ -3,7 +3,8 @@
 import { eq } from "drizzle-orm";
 import { lockWithdrawalLot } from "../src/accounting/withdraw.js";
 import { SHARES_PER_MICRO } from "../src/accounting/fixed.js";
-import { getPortfolio } from "../src/services/queries.js";
+import { adminPools, getPortfolio } from "../src/services/queries.js";
+import { settleManual } from "../src/services/settlement.js";
 import {
     cancelWithdrawal,
     confirmWithdrawal,
@@ -265,37 +266,149 @@ async function fresh() {
     );
 }
 
-// A paid partial withdrawal takes its part of the lot's yearly cap with it;
-// a rejected lock gives the shares back with the cap untouched.
+// A partial withdrawal takes its part of the lot's yearly cap when it is
+// locked; a rejected lock gives the shares and their cap back.
 {
-    const capBase = async (t: Awaited<ReturnType<typeof fresh>>) => {
+    const cap = async (t: Awaited<ReturnType<typeof fresh>>) => {
         const [lot] = await t.h.db
             .select()
             .from(t.h.s.positionLots)
             .where(eq(t.h.s.positionLots.userId, t.h.alice.id));
-        return BigInt(lot.capBaseUsd!);
+        return [BigInt(lot.capBaseUsd!), BigInt(lot.capUsedUsd)];
     };
-    const t = await fresh();
-    const w = await t.request(500n * U);
-    await t.lock(w.withdrawalId, 11_000n * U);
-    ok(near(await capBase(t), 1_000n * U), "locked: cap not split yet");
-    await t.paid(w.withdrawalId);
-    ok(
-        near(await capBase(t), 500n * U),
-        "paid partial withdrawal: cap base shrinks with the shares",
-    );
+    const locked = async (amount: bigint) => {
+        const t = await fresh();
+        const w = await t.request(amount);
+        await t.lock(w.withdrawalId, 11_010n * U); // some cap is used
+        return { t, id: w.withdrawalId };
+    };
+    const reject = ({ t, id }: Awaited<ReturnType<typeof locked>>) =>
+        rejectWithdrawal(t.h.db, {
+            withdrawalId: id,
+            adminId: t.h.admin.id,
+            reason: "test",
+        });
 
-    const r = await fresh();
-    const w2 = await r.request(500n * U);
-    await r.lock(w2.withdrawalId, 11_000n * U);
-    await rejectWithdrawal(r.h.db, {
-        withdrawalId: w2.withdrawalId,
-        adminId: r.h.admin.id,
+    const a = await locked(500n * U);
+    const [base, used] = await cap(a.t);
+    ok(near(base, 500n * U, U), "locked: cap base shrinks with the shares");
+    ok(used > 0n, "locked: the used cap is split too");
+    await a.t.paid(a.id);
+    ok((await cap(a.t))[0] === base, "paid: the cap does not change again");
+
+    const b = await locked(500n * U);
+    await reject(b);
+    const [base2, used2] = await cap(b.t);
+    ok(base2 === 1_000n * U, "rejected after lock: whole cap base is back");
+    ok(near(used2, 2n * used, 10_000n), "rejected: the used cap is back too");
+
+    const c = await locked(1_000n * U);
+    await reject(c);
+    ok(
+        (await cap(c.t))[0] === 1_000n * U,
+        "rejected full withdrawal: whole cap base is back",
+    );
+}
+
+// A settlement between lock and paid must not give the remainder the whole
+// lot's cap: the order of "mark paid" and a settlement makes no difference.
+{
+    const run = async (paidFirst: boolean) => {
+        const t = await fresh();
+        const w = await t.request(900n * U);
+        await t.lock(w.withdrawalId, 11_000n * U);
+        const settle = () =>
+            settleManual(t.h.db, {
+                adminId: t.h.admin.id,
+                reportedTotalUsd: 10_600n * U,
+                now: day(3),
+            });
+        if (paidFirst) await t.paid(w.withdrawalId);
+        await settle();
+        if (!paidFirst) await t.paid(w.withdrawalId);
+        return t.aliceValue();
+    };
+    ok(
+        (await run(true)) === (await run(false)),
+        "yield is the same whether paid before or after a settlement",
+    );
+}
+
+// With part of a lot reserved and a loss since, the amounts the app shows as
+// available are still exactly what a new withdrawal accepts.
+{
+    const h = await setup();
+    await h.deposit(
+        "mgr",
+        1_000n * U,
+        [{ poolKey: "manager", bps: 10_000 }],
+        0n,
+        day(0),
+    );
+    await h.deposit(
+        "alice",
+        1_000n * U,
+        [
+            { poolKey: "liquid", bps: 5_000 },
+            { poolKey: "lock_2m", bps: 5_000 },
+        ],
+        1_000n * U,
+        day(1),
+    );
+    const ask = (amountUsd: bigint, lockSelections?: any[]) =>
+        requestWithdrawal(h.db, {
+            userId: h.alice.id,
+            assetId: h.usdc.id,
+            destinationAddress: DEST,
+            amountUsd,
+            lockSelections,
+            now: day(4),
+        });
+    await ask(123n * U);
+    await settleManual(h.db, {
+        adminId: h.admin.id,
+        reportedTotalUsd: 1_998_666_667n,
+        now: day(3),
+    });
+    const { lots } = await getPortfolio(h.db, h.alice.id);
+    const of = (pool: string) => lots.find((l) => l.pool === pool)!;
+    const liquid = of("liquid").valueUsd - of("liquid").reservedUsd;
+    await ask(600n * U, [
+        { lotId: of("lock_2m").lotId, grossUsd: 600n * U - liquid },
+    ]);
+    ok(true, "available amounts add up after a loss with shares reserved");
+}
+
+// Manager funds stay out of the owner's own performance, also when a locked
+// withdrawal that used them is rejected.
+{
+    const t = await fresh();
+    const w = await requestWithdrawal(t.h.db, {
+        userId: t.h.mgr.id,
+        assetId: t.h.usdc.id,
+        destinationAddress: DEST,
+        amountUsd: 600n * U,
+        now: day(1),
+    });
+    await t.lock(w.withdrawalId, 11_000n * U);
+    const pools = await adminPools(t.h.db);
+    ok(
+        pools.unpaidPayoutsUsd === (600n * U).toString(),
+        "a locked, unpaid payout is reported as in transit",
+    );
+    await rejectWithdrawal(t.h.db, {
+        withdrawalId: w.withdrawalId,
+        adminId: t.h.admin.id,
         reason: "test",
     });
+    const flows = await t.h.db
+        .select()
+        .from(t.h.s.userFlows)
+        .where(eq(t.h.s.userFlows.userId, t.h.mgr.id));
+    ok(flows.length === 0, "manager funds are never a user flow");
     ok(
-        near(await capBase(r), 1_000n * U),
-        "rejected after lock: cap base unchanged",
+        (await adminPools(t.h.db)).unpaidPayoutsUsd === "0",
+        "a rejected payout is no longer in transit",
     );
 }
 

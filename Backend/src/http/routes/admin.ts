@@ -581,8 +581,6 @@ export async function adminRoutes(app: FastifyInstance) {
         }),
     );
 
-    // Registers a user's (counterfactual) vault address. Address derivation
-    // from Factory + salt is not automated yet.
     app.get("/admin/vaults", auth, async (req) => {
         const q = z.object({ userId: uuid.optional() }).parse(req.query);
         return listVaultsAdmin(db, q.userId);
