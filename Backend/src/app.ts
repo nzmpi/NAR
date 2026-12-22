@@ -8,7 +8,7 @@ import { config } from "./config.js";
 import { db } from "./db/index.js";
 import { registerErrorHandler } from "./http/errors.js";
 import { adminAuthRoutes } from "./http/routes/adminAuth.js";
-import { hasProxySecret } from "./auth/adminSession.js";
+import { adminClientIp, hasProxySecret } from "./auth/adminSession.js";
 import { adminRoutes } from "./http/routes/admin.js";
 import { userRoutes } from "./http/routes/user.js";
 import { registerBotWebhook } from "./bot/bot.js";
@@ -30,10 +30,10 @@ export async function buildApp() {
                 }),
             },
         },
+        // Trust proxies by address (Caddy is on the private Docker network):
+        // Fastify ignores hop counts, and then every user shares one rate limit.
         trustProxy:
-            config.TRUST_PROXY_HOPS > 0
-                ? String(config.TRUST_PROXY_HOPS)
-                : false,
+            config.TRUST_PROXY_HOPS > 0 ? "loopback, uniquelocal" : false,
         bodyLimit: 64 * 1024,
         requestTimeout: 30_000,
         connectionTimeout: 30_000,
@@ -44,6 +44,9 @@ export async function buildApp() {
         global: true,
         max: config.RATE_LIMIT_PER_MINUTE,
         timeWindow: "1 minute",
+        // Admin traffic arrives from Vercel's IPs: count the visitor instead.
+        keyGenerator: (req) =>
+            (hasProxySecret(req) && adminClientIp(req)) || req.ip,
         allowList: (req) => req.url === "/health",
     });
     await app.register(cookie);

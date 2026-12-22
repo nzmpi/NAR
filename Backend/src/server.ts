@@ -22,6 +22,12 @@ try {
     await pool.end();
     process.exit(1);
 }
+// Deploys: finish running requests, then exit (Docker sends SIGTERM).
+process.once("SIGTERM", async () => {
+    await app.close();
+    await pool.end();
+    process.exit(0);
+});
 // The bot only answers /start, /help and access requests (notifications use
 // the outbox), so a Telegram outage must not take the API down.
 startBot(app.log).catch((e) => app.log.error(e));

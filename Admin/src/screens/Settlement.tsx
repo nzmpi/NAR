@@ -17,6 +17,7 @@ import {
     Card,
     ErrorText,
     Hint,
+    InTransit,
     Input,
     Select,
     signedUsd,
@@ -150,6 +151,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                         />
                     </span>
                 </label>
+                <InTransit pools={pools.data} />
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-px overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--line)] tnum">
                     <div className="bg-[var(--card)] px-4 py-3.5">
                         <div className="text-xs text-[var(--hint)]">

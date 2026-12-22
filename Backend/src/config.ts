@@ -55,7 +55,7 @@ const schema = z.object({
             "TREASURY_ADDRESSES must be comma-separated 0x addresses",
         ),
 
-    // Number of reverse-proxy hops in front of the API (0 = none). Needed for the real client IP.
+    // 0 = no reverse proxy; above 0 = trust X-Forwarded-For from private addresses. Needed for the real client IP.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120), // per IP
 

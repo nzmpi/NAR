@@ -5,6 +5,8 @@ import type {
     ReactNode,
     SelectHTMLAttributes,
 } from "react";
+import { fmtUsd } from "../lib/money";
+import type { AdminPools } from "../lib/types";
 
 export const Card = ({
     children,
@@ -69,6 +71,24 @@ export const Warn = ({ children }: { children: ReactNode }) => (
         {children}
     </p>
 );
+
+// Shown wherever the admin types the fund total: money that may still be in
+// the treasury but is not managed funds, and would be recorded as profit.
+export function InTransit({ pools }: { pools?: AdminPools }) {
+    const out = BigInt(pools?.unpaidPayoutsUsd ?? 0);
+    const incoming = BigInt(pools?.inactiveDepositsUsd ?? 0);
+    const parts = [
+        out > 0n && `$${fmtUsd(out)} in locked payouts not marked paid`,
+        incoming > 0n && `$${fmtUsd(incoming)} in swept deposits not active`,
+    ].filter(Boolean);
+    if (!parts.length) return null;
+    return (
+        <Warn>
+            Not part of this total: {parts.join(" and ")}. Leave it out if it is
+            still in the treasury.
+        </Warn>
+    );
+}
 
 export function Button({
     variant = "primary",

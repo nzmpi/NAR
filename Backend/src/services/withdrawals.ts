@@ -409,10 +409,22 @@ async function returnLockedFunds(
         // shortcut: principal grows by the returned gross (not the exact
         // amount removed at lock), so displayed yield on it restarts; fine for
         // a rare undo, store the removed principal if it matters.
+        // A lot emptied since the lock has no cap of its own left.
+        const empty = BigInt(lot.shares) === 0n;
         await tx
             .update(positionLots)
             .set({
                 shares: sql`${positionLots.shares} + ${m.shares.toString()}::numeric`,
+                ...(a.capBaseUsd !== null && {
+                    capBaseUsd: (
+                        (empty ? 0n : BigInt(lot.capBaseUsd ?? 0)) +
+                        BigInt(a.capBaseUsd)
+                    ).toString(),
+                    capUsedUsd: (
+                        (empty ? 0n : BigInt(lot.capUsedUsd)) +
+                        BigInt(a.capUsedUsd!)
+                    ).toString(),
+                }),
                 principalUsd: sql`${positionLots.principalUsd} + ${gross.toString()}::numeric`,
                 closedAt: null,
                 updatedAt: now,
@@ -425,7 +437,7 @@ async function returnLockedFunds(
             direction: "credit",
             amountUsd: gross,
         });
-        if (last)
+        if (last && key !== "manager")
             await recordFlow(tx, {
                 userId: lot.userId,
                 settlementId: last.id,
@@ -641,6 +653,9 @@ export function lockWithdrawal(
             // Principal leaves with the shares, same as a relock (keeps yield = value - principal).
             const carried =
                 (BigInt(lot.principalUsd) * f.burnShares) / BigInt(lot.shares);
+            // So does their part of the yearly cap. The allocation keeps it, so
+            // undoing the lock can give it back (returnLockedFunds).
+            const cap = capShare(lot, newShares);
             await tx
                 .update(positionLots)
                 .set({
@@ -648,6 +663,7 @@ export function lockWithdrawal(
                         BigInt(lot.principalUsd) - carried
                     ).toString(),
                     shares: newShares.toString(),
+                    ...cap,
                     reservedShares: (
                         BigInt(lot.reservedShares) - reserved
                     ).toString(),
@@ -662,6 +678,14 @@ export function lockWithdrawal(
                     grossAmountUsd: f.grossUsd.toString(),
                     earlyFeeUsd: f.feeUsd.toString(),
                     netPayoutUsd: f.netUsd.toString(),
+                    ...(cap.capBaseUsd !== undefined && {
+                        capBaseUsd: (
+                            BigInt(lot.capBaseUsd!) - BigInt(cap.capBaseUsd)
+                        ).toString(),
+                        capUsedUsd: (
+                            BigInt(lot.capUsedUsd) - BigInt(cap.capUsedUsd)
+                        ).toString(),
+                    }),
                 })
                 .where(eq(withdrawalAllocations.id, a.id));
         }
@@ -832,34 +856,6 @@ export function markWithdrawalPaid(
                 "underpaid",
             );
         const now = i.now ?? new Date();
-        // The paid shares take their part of each lot's yearly cap, as a
-        // relock does. Here and not at lock, so a rejected or declined lock
-        // (shares returned) keeps its cap.
-        const allocs = await tx
-            .select()
-            .from(withdrawalAllocations)
-            .where(eq(withdrawalAllocations.withdrawalId, w.id));
-        for (const a of allocs) {
-            const [lot] = await tx
-                .select()
-                .from(positionLots)
-                .where(eq(positionLots.id, a.positionLotId))
-                .for("update");
-            if (lot.capBaseUsd === null || BigInt(a.shares) === 0n) continue;
-            const kept = BigInt(lot.shares);
-            await tx
-                .update(positionLots)
-                .set(
-                    capShare(
-                        {
-                            ...lot,
-                            shares: (kept + BigInt(a.shares)).toString(),
-                        },
-                        kept,
-                    ),
-                )
-                .where(eq(positionLots.id, lot.id));
-        }
         await tx
             .update(withdrawals)
             .set({

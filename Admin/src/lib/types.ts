@@ -9,6 +9,10 @@ export const POOL_NAME: Record<string, string> = {
 
 export interface AdminPools {
     totalAssetsUsd: string;
+    // Not in the total above, but maybe still in the treasury.
+    // Missing from older API builds.
+    unpaidPayoutsUsd?: string; // locked, not marked paid
+    inactiveDepositsUsd?: string; // swept, not active
     pools: {
         pool: PoolKey;
         assetsUsd: string;

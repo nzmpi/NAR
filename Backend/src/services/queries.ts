@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
     admins,
     assets,
@@ -171,7 +171,14 @@ export async function getPortfolio(database: Database, userId: string) {
     for (const l of lots) {
         const key = keyById.get(l.poolId)!;
         const value = valueOfShares(state[key], BigInt(l.shares));
-        const reserved = valueOfShares(state[key], BigInt(l.reservedShares));
+        // Taken from the available side, so value - reserved is exactly what a
+        // withdrawal accepts (rounding both parts down can be 1 micro off).
+        const reserved =
+            value -
+            valueOfShares(
+                state[key],
+                BigInt(l.shares) - BigInt(l.reservedShares),
+            );
         // Manager pool (admins only): reported apart, so totals and APY stay
         // about user pools; withdrawals draw on it fee-free after liquid.
         if (key === "manager") {
@@ -321,8 +328,34 @@ export function listPayoutAddresses(database: Database, userId: string) {
 
 export async function adminPools(database: Database) {
     const { state } = await readPools(database);
+    // Money that can sit in the treasury but is not part of managed funds:
+    // locked payouts not marked paid, and swept deposits not active yet.
+    const [out] = await database
+        .select({
+            usd: sql<string>`coalesce(sum(${withdrawals.netPayoutUsd}), 0)`,
+        })
+        .from(withdrawals)
+        .where(
+            and(
+                eq(withdrawals.status, "pending"),
+                isNotNull(withdrawals.lockedAt),
+            ),
+        );
+    const [incoming] = await database
+        .select({
+            usd: sql<string>`coalesce(sum(${depositIntents.confirmedAmountUsd}), 0)`,
+        })
+        .from(depositIntents)
+        .where(
+            inArray(depositIntents.status, [
+                "awaiting_user_approval",
+                "ready_to_activate",
+            ]),
+        );
     return {
         totalAssetsUsd: totalAssets(state),
+        unpaidPayoutsUsd: out.usd,
+        inactiveDepositsUsd: incoming.usd,
         pools: POOL_KEYS.map((k) => ({
             pool: k,
             assetsUsd: state[k].assets,

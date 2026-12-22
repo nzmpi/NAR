@@ -510,6 +510,10 @@ export const withdrawalAllocations = pgTable(
         grossAmountUsd: bigAmount("gross_amount_usd").notNull(),
         earlyFeeUsd: bigAmount("early_fee_usd").notNull().default("0"),
         netPayoutUsd: bigAmount("net_payout_usd").notNull(),
+        // The lot's yearly cap that left with the shares at lock; given back
+        // if the lock is undone. Null before the lock and for manager lots.
+        capBaseUsd: bigAmount("cap_base_usd"),
+        capUsedUsd: bigAmount("cap_used_usd"),
     },
     (t) => [index("withdrawal_alloc_idx").on(t.withdrawalId)],
 );

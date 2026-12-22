@@ -344,7 +344,12 @@ export function recordSweep(
                 total: sql<string>`coalesce(sum(${depositTransfers.amount}), 0)`,
             })
             .from(depositTransfers)
-            .where(eq(depositTransfers.intentId, intent.id));
+            .where(
+                and(
+                    eq(depositTransfers.intentId, intent.id),
+                    ne(depositTransfers.status, "rejected"),
+                ),
+            );
         const confirmed = i.confirmedAmount ?? BigInt(sum.total);
         if (confirmed <= 0n)
             throw new AppError(
