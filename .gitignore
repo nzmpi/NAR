@@ -4,5 +4,6 @@
 node_modules/
 dist/
 
-# Local roadmap, not tracked
-NEXT_STEPS.md
+.claude
+CLAUDE.md
+PLAN.md
