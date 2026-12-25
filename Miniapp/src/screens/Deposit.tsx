@@ -78,7 +78,7 @@ export function Deposit() {
     // With a deposit waiting, the form for another one starts closed.
     const [showNew, setShowNew] = useState(false);
 
-    if (assets.isLoading || vaults.isLoading || intents.isLoading)
+    if (assets.isPending || vaults.isPending || intents.isPending)
         return <Skeleton />;
     if ([assets, vaults, intents].some((q) => q.error && !q.data))
         return (

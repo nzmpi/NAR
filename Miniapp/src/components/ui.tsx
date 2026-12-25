@@ -450,21 +450,36 @@ export function Confirm({
     // Unset until first asked, so only a return takes focus.
     const [asking, setAsking] = useState<boolean>();
     const action = pending ? "Cancelling…" : label;
+    // The height below is not enough: a sheet grows upwards and focus can
+    // scroll the page, either of which can put the action under a second tap.
+    const askedAt = useRef(0);
     if (!asking)
         return (
             <Button
                 variant="danger"
                 autoFocus={asking === false}
                 disabled={pending}
-                onClick={() => setAsking(true)}
+                onClick={(e) => {
+                    askedAt.current = e.timeStamp;
+                    setAsking(true);
+                }}
             >
                 {action}
             </Button>
         );
     return (
         <div role="group" aria-label={question} className="flex flex-col gap-2">
-            <p className="text-center text-sm font-medium">{question}</p>
-            <Button variant="danger" disabled={pending} onClick={onConfirm}>
+            {/* As tall as the button it replaces, so the action moves past it. */}
+            <p className="min-h-11 content-center text-center text-sm font-medium">
+                {question}
+            </p>
+            <Button
+                variant="danger"
+                disabled={pending}
+                onClick={(e) =>
+                    e.timeStamp - askedAt.current > 500 && onConfirm()
+                }
+            >
                 {action}
             </Button>
             {/* Focus starts on the safe answer. */}

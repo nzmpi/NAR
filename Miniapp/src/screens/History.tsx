@@ -135,7 +135,7 @@ export function History() {
             />
         </Header>
     );
-    if (assets.isLoading || deposits.isLoading || wd.isLoading || rl.isLoading)
+    if (assets.isPending || deposits.isPending || wd.isPending || rl.isPending)
         return (
             <div className="flex flex-col gap-3">
                 {header}

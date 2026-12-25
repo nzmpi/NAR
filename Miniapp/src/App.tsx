@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, getInitData, setDemo } from "./lib/api";
+import { api, getInitData, isRefused, setDemo } from "./lib/api";
 import type { AccessStatus } from "./lib/types";
-import { Hint, LoadError, Skeleton } from "./components/ui";
+import { ErrorText, Hint, LoadError, Skeleton } from "./components/ui";
 import { Home } from "./screens/Home";
 import { Deposit } from "./screens/Deposit";
 import { Withdraw } from "./screens/Withdraw";
@@ -133,6 +133,14 @@ export default function App() {
                         ["your account", me],
                     ]}
                 />
+            </div>
+        );
+    // A refused login shows even over older data.
+    const refused = [access.error, me.error].find(isRefused);
+    if (refused)
+        return (
+            <div className="p-6">
+                <ErrorText error={refused} />
             </div>
         );
     if (access.isPending || me.isPending)

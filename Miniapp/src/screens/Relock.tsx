@@ -36,7 +36,7 @@ const targets = (l: Lot): Lock[] =>
 
 export function Relock() {
     const pf = usePortfolio();
-    if (pf.isLoading) return <Skeleton />;
+    if (pf.isPending) return <Skeleton />;
     if (pf.error && !pf.data)
         return (
             <div className="flex flex-col gap-3">

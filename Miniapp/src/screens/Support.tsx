@@ -56,7 +56,7 @@ export function Support() {
             </Header>
             {thread.isPending ? (
                 <Skeleton header={false} />
-            ) : thread.error ? (
+            ) : !thread.data ? (
                 <ErrorText error={thread.error} />
             ) : thread.data.length === 0 ? (
                 <Hint>No messages yet.</Hint>

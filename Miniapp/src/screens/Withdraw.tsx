@@ -111,7 +111,7 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
         },
     });
 
-    if (pf.isLoading || assets.isLoading) return <Skeleton />;
+    if (pf.isPending || assets.isPending) return <Skeleton />;
     if ([pf, assets].some((q) => q.error && !q.data))
         return (
             <div className="flex flex-col gap-3">
