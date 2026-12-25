@@ -286,7 +286,15 @@ function Row({
                     </div>
                 </div>
                 <div className="flex min-h-10 items-center gap-2">
-                    {badge && <Badge status={w.status} />}
+                    {badge && (
+                        <Badge
+                            status={
+                                pending && w.awaitingUserAt
+                                    ? "awaiting_user_approval"
+                                    : w.status
+                            }
+                        />
+                    )}
                     {pending && !w.lockedAt && mode !== "lock" && (
                         <Button
                             variant="ghost"
