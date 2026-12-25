@@ -67,11 +67,17 @@ function Thread({ t }: { t: SupportThread }) {
         queryFn: () => api<SupportMessage[]>(`/admin/support/${t.userId}`),
         refetchInterval: 30_000,
     });
-    // Opens at the newest message, and follows new ones.
+    // Opens at the newest message. Follows new ones only from the end of the
+    // list, so reading older messages is not interrupted.
     const list = useRef<HTMLUListElement>(null);
     const newest = q.data?.at(-1)?.id;
-    useEffect(() => {
+    const atEnd = useRef(true);
+    const toEnd = () => {
+        atEnd.current = true;
         list.current?.scrollTo(0, list.current.scrollHeight);
+    };
+    useEffect(() => {
+        if (atEnd.current) toEnd();
     }, [newest]);
     const reply = useAction({
         mutationFn: (_: void, key) =>
@@ -82,6 +88,7 @@ function Thread({ t }: { t: SupportThread }) {
             }),
         onSuccess: () => {
             setText("");
+            toEnd();
             qc.invalidateQueries({ queryKey: ["admin-support"] });
         },
     });
@@ -119,6 +126,11 @@ function Thread({ t }: { t: SupportThread }) {
             <ErrorText error={q.error} />
             <ul
                 ref={list}
+                onScroll={(e) => {
+                    const l = e.currentTarget;
+                    atEnd.current =
+                        l.scrollHeight - l.scrollTop - l.clientHeight < 20;
+                }}
                 aria-label="Messages"
                 className="flex min-h-0 flex-col gap-2 overflow-y-auto"
             >
