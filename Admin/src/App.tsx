@@ -74,9 +74,11 @@ const TITLE = Object.fromEntries(GROUPS.flatMap((g) => g.items)) as Record<
 // Work waiting on an admin. Same query keys as the screens, so the cache is shared.
 export function useCounts() {
     const w = useQuery({
-        queryKey: ["admin-withdrawals", "pending"],
+        queryKey: ["admin-withdrawals", "pending", PAGE],
         queryFn: () =>
-            api<AdminWithdrawal[]>("/admin/withdrawals?status=pending"),
+            api<AdminWithdrawal[]>(
+                `/admin/withdrawals?limit=${PAGE}&status=pending`,
+            ),
         refetchInterval: 30_000,
     });
     const d = useQuery({

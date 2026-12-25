@@ -51,7 +51,11 @@ export function Withdrawals() {
     const [search, setSearch] = useState("");
     const q = useQuery(listQuery(filter, limit));
     const counts = useQueries({
-        queries: COUNTED.map((f) => listQuery(f, PAGE)),
+        queries: COUNTED.map((f) => ({
+            ...listQuery(f, PAGE),
+            // Closed lists rarely change; the selected tab polls through q.
+            refetchInterval: f === "pending" && 30_000,
+        })),
     });
     const pools = useQuery({
         queryKey: ["admin-pools"],
