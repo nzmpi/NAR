@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import { useHashTab } from "../lib/hash";
-import { fmtUsd, formatExact } from "../lib/money";
+import { checkTotal, fmtUsd, formatExact } from "../lib/money";
 import type { AdminChain, AdminPools, AdminWithdrawal } from "../lib/types";
 import {
     Badge,
@@ -22,7 +22,6 @@ import {
     Onchain,
     TotalField,
     UserLink,
-    checkTotal,
     matchesUser,
 } from "../components/ui";
 
@@ -237,7 +236,7 @@ function Row({
         for (const k of ["admin-withdrawals", "admin-pools"])
             qc.invalidateQueries({ queryKey: [k] });
     };
-    const { value: total6, big } = checkTotal(total, pools);
+    const { value: total6, big } = checkTotal(total, nav ?? 0n);
     const pay = useAction({
         mutationFn: (_, key) =>
             api("/admin/withdrawals/" + w.id + "/paid", {

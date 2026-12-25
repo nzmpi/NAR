@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import { useHashParam } from "../lib/hash";
-import { fmtUsd, parseUnits } from "../lib/money";
+import { checkTotal, fmtUsd, parseUnits, signedPct } from "../lib/money";
 import type { Tab } from "../App";
 import type {
     AdminPools,
@@ -108,18 +108,13 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
 
     if (pools.isLoading) return <Hint>Loading…</Hint>;
     if (pools.error) return <ErrorText error={pools.error} />;
-    const current = BigInt(pools.data!.totalAssetsUsd);
-    const next = parseUnits(value, 6);
-    const diff = next === null ? null : next - current;
-    const pctChange =
-        diff !== null && current > 0n
-            ? Number((diff * 10_000n) / current) / 100
-            : null;
-    // Same rule as the server's large_move check (> 10%).
-    const big =
-        diff !== null &&
-        current > 0n &&
-        (diff < 0n ? -diff : diff) * 10n > current;
+    const {
+        value: next,
+        prev: current,
+        diff,
+        changePct,
+        big,
+    } = checkTotal(value, pools.data!.totalAssetsUsd);
     const bonusTotal = bonuses.reduce(
         (s, b) => s + (parseUnits(b.amount, 6) ?? 0n),
         0n,
@@ -183,9 +178,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                     <div className="bg-[var(--card)] px-4 py-3.5">
                         <div className="text-xs text-[var(--hint)]">Change</div>
                         <div className="mt-1 font-semibold" style={{ color }}>
-                            {pctChange === null
-                                ? "–"
-                                : `${pctChange > 0 ? "+" : pctChange < 0 ? "−" : ""}${Math.abs(pctChange)}%`}
+                            {changePct === null ? "–" : signedPct(changePct)}
                         </div>
                     </div>
                 </div>

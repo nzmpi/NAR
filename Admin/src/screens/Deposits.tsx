@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import { downloadJson } from "../lib/download";
 import { useHashTab } from "../lib/hash";
-import { fmtUsd, formatExact, formatUnits, parseUnits } from "../lib/money";
+import {
+    checkTotal,
+    fmtUsd,
+    formatExact,
+    formatUnits,
+    parseUnits,
+} from "../lib/money";
 import type { AdminDeposit, AdminPools, SweepBatch } from "../lib/types";
 import {
     Badge,
@@ -21,7 +27,6 @@ import {
     ShowMore,
     TotalField,
     UserLink,
-    checkTotal,
     matchesUser,
     useCopy,
 } from "../components/ui";
@@ -501,7 +506,7 @@ function ActivatePanel({
 }) {
     const nav = pools?.totalAssetsUsd;
     const [total, setTotal] = useState(nav ? formatExact(nav, 6) : "");
-    const { value: t6, big } = checkTotal(total, pools);
+    const { value: t6, big } = checkTotal(total, nav ?? 0n);
     const go = useAction({
         mutationFn: (_, key) =>
             api(`/admin/deposits/${d.intent.id}/activate`, {

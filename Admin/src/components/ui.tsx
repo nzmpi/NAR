@@ -5,7 +5,7 @@ import type {
     ReactNode,
     SelectHTMLAttributes,
 } from "react";
-import { fmtUsd, parseUnits } from "../lib/money";
+import { checkTotal, fmtUsd, signedPct } from "../lib/money";
 import type { AdminPools } from "../lib/types";
 
 export const Card = ({
@@ -85,16 +85,6 @@ export function InTransit({ pools }: { pools?: AdminPools }) {
     return <Warn>Leave out if still in the treasury: {parts.join(", ")}.</Warn>;
 }
 
-// The fund total an admin typed, against the last recorded one.
-export function checkTotal(total: string, pools?: AdminPools) {
-    const value = parseUnits(total, 6);
-    const prev = BigInt(pools?.totalAssetsUsd ?? 0);
-    const diff = value === null ? null : value - prev;
-    // Same 10% rule as the server's settlement check.
-    const big =
-        diff !== null && prev > 0n && (diff < 0n ? -diff : diff) * 10n > prev;
-    return { value, prev, diff, big };
-}
 export function TotalField({
     label,
     total,
@@ -106,9 +96,10 @@ export function TotalField({
     onChange: (v: string) => void;
     pools?: AdminPools;
 }) {
-    const { prev, diff, big } = checkTotal(total, pools);
-    const pct =
-        diff !== null && prev > 0n ? Number((diff * 10_000n) / prev) / 100 : 0;
+    const { prev, diff, changePct, big } = checkTotal(
+        total,
+        pools?.totalAssetsUsd ?? 0n,
+    );
     const color = big
         ? "var(--warn)"
         : diff !== null
@@ -143,7 +134,7 @@ export function TotalField({
                     <dt className="text-xs text-[var(--hint)]">Change</dt>
                     <dd className="font-semibold" style={{ color }}>
                         {pools && diff !== null
-                            ? `${signedUsd(diff, fmtUsd)} (${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}%)`
+                            ? `${signedUsd(diff, fmtUsd)}${changePct === null ? "" : ` (${signedPct(changePct)})`}`
                             : "–"}
                     </dd>
                 </div>
