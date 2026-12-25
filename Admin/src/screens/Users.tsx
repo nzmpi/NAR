@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
+import { useHashParam } from "../lib/hash";
 import { downloadJson } from "../lib/download";
 import { bpsPct, fmtUsd, formatUnits } from "../lib/money";
 import type {
@@ -10,10 +11,13 @@ import type {
     AdminVault,
     VaultBalances,
 } from "../lib/types";
+import { POOL_NAME } from "../lib/types";
 import {
     Button,
     Card,
+    CopyButton,
     ErrorText,
+    Field,
     Hint,
     Input,
     Mono,
@@ -22,6 +26,7 @@ import {
     Select,
     TD,
     TH,
+    MAX_ROWS,
     PAGE,
     ShowMore,
     explorerUrl,
@@ -42,7 +47,7 @@ export function Users() {
     const [status, setStatus] = useState<Status>("all");
     const [vf, setVf] = useState<VaultFilter>("any");
     const [bf, setBf] = useState<BalanceFilter>("any");
-    const [open, setOpen] = useState<string | null>(null);
+    const [open, setOpen] = useHashParam("open");
     const [limit, setLimit] = useState(PAGE);
     const q = useQuery({
         queryKey: ["admin-users", limit],
@@ -73,6 +78,12 @@ export function Users() {
     );
     const filtered = status !== "all" || vf !== "any" || bf !== "any";
     const sel = users.find((u) => u.id === open);
+    // A link can point to an older user: load every row the server allows.
+    const missing = !!open && !!q.data && !sel;
+    const more = missing && users.length >= limit && limit < MAX_ROWS;
+    useEffect(() => {
+        if (more) setLimit(MAX_ROWS);
+    }, [more]);
 
     return (
         <div className="flex flex-col gap-5">
@@ -180,7 +191,7 @@ export function Users() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.slice(0, 100).map((u) => (
+                                {rows.map((u) => (
                                     <tr
                                         key={u.id}
                                         onClick={() => setOpen(u.id)}
@@ -255,21 +266,18 @@ export function Users() {
                         limit={limit}
                         onMore={() => setLimit(limit + PAGE)}
                     />
-                    {rows.length > 100 && (
-                        <div className="border-t border-[var(--row)] px-5 py-3">
-                            <Hint>
-                                Showing the first 100. Search to narrow it down.
-                            </Hint>
-                        </div>
-                    )}
                 </section>
 
                 <aside
                     aria-label="Selected user"
-                    className="min-w-0 flex-[2_1_340px] rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5"
+                    className="sticky top-4 max-h-[calc(100vh-2rem)] min-w-0 flex-[2_1_340px] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5"
                 >
                     {sel ? (
                         <UserDetail key={sel.id} u={sel} />
+                    ) : missing && !more ? (
+                        <Hint>User not found.</Hint>
+                    ) : open && (q.isLoading || more) ? (
+                        <Hint>Loading…</Hint>
                     ) : (
                         <Hint>
                             Select a user to see their balance, positions and
@@ -468,7 +476,7 @@ function UserDetail({ u }: { u: AdminUser }) {
                                 className="flex justify-between border-b border-[var(--row)] py-2 text-sm last:border-b-0"
                             >
                                 <span>
-                                    {l.pool}
+                                    {POOL_NAME[l.pool] ?? l.pool}
                                     {l.maturesAt && (
                                         <span className="text-[var(--hint)]">
                                             {" "}
@@ -636,13 +644,13 @@ function VaultRow({ v, userId }: { v: AdminVault; userId: string }) {
     return (
         <div className="space-y-2 border-t border-[var(--row)] px-3 py-2 first:border-t-0">
             <div className="flex flex-wrap items-center gap-2">
-                <span className="flex-1 text-sm font-medium">
+                <span className="flex flex-1 items-center text-sm font-medium">
                     {explorerUrl(v.address, v.chainId) ? (
                         <a
                             href={explorerUrl(v.address, v.chainId)!}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[var(--link)] hover:underline"
+                            className="whitespace-nowrap text-[var(--link)] hover:underline"
                             title={`Open ${v.chainName} explorer`}
                         >
                             {v.chainName} ↗
@@ -650,6 +658,7 @@ function VaultRow({ v, userId }: { v: AdminVault; userId: string }) {
                     ) : (
                         v.chainName
                     )}
+                    <CopyButton value={v.address} label="Copy address" />
                 </span>
                 <Button
                     size="sm"
@@ -680,13 +689,15 @@ function VaultRow({ v, userId }: { v: AdminVault; userId: string }) {
                 )}
             </div>
             {mode === "deployed" && (
-                <div className="flex gap-2">
-                    <Input
-                        placeholder="Deploy tx hash 0x…"
-                        value={hash}
-                        onChange={(e) => setHash(e.target.value)}
-                        className="font-mono"
-                    />
+                <div className="flex items-end gap-2">
+                    <Field label="Deploy tx hash" className="flex-1">
+                        <Input
+                            placeholder="0x…"
+                            value={hash}
+                            onChange={(e) => setHash(e.target.value)}
+                            className="font-mono"
+                        />
+                    </Field>
                     <Button
                         disabled={
                             !/^0x[a-fA-F0-9]{64}$/.test(hash.trim()) ||

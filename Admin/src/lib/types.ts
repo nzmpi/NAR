@@ -60,6 +60,7 @@ export interface AdminWithdrawal {
         grossAmountUsd: string;
         earlyFeeUsd: string;
         netPayoutUsd: string;
+        requestedNetUsd: string | null;
         payoutAmount: string;
         status: string;
         rejectionReason: string | null;
@@ -102,6 +103,7 @@ export interface AuditEntry {
     details: unknown;
     createdAt: string;
     adminTelegramId: string;
+    adminUsername?: string | null; // missing from older API builds
 }
 
 export interface AdminChain {
@@ -147,6 +149,11 @@ export interface AdminTransfer {
     status: string;
     intentId: string | null;
     createdAt: string;
+    // The vault's user. Missing from older API builds.
+    userId?: string;
+    telegramId?: string;
+    username?: string | null;
+    vaultAddress?: string;
 }
 
 export interface SweepBatch {

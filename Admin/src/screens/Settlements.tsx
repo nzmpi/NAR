@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { fmtUsd } from "../lib/money";
-import type { AdminSettlement } from "../lib/types";
+import { POOL_NAME, type AdminSettlement } from "../lib/types";
 import { ErrorText, Hint, signedUsd, TD, TH, toneOf } from "../components/ui";
 
 export function Settlements() {
@@ -149,9 +149,11 @@ export function Settlements() {
                                                                                 TD
                                                                             }
                                                                         >
-                                                                            {
-                                                                                a.pool
-                                                                            }
+                                                                            {POOL_NAME[
+                                                                                a
+                                                                                    .pool
+                                                                            ] ??
+                                                                                a.pool}
                                                                         </td>
                                                                         <td
                                                                             className={`${TD} text-[var(--soft)]`}

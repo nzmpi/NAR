@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useHashTab } from "../lib/hash";
 import { api } from "../lib/api";
 import { fmtUsd } from "../lib/money";
 import { POOL_NAME, type AdminRelock } from "../lib/types";
@@ -11,6 +12,7 @@ import {
     PAGE,
     Segmented,
     ShowMore,
+    UserLink,
 } from "../components/ui";
 
 const FILTERS = ["pending", "applied", "failed", "cancelled", "all"] as const;
@@ -18,7 +20,7 @@ const FILTERS = ["pending", "applied", "failed", "cancelled", "all"] as const;
 // Read only: users queue relocks in the Mini App and the next settlement
 // applies them, so there is nothing for an admin to approve here.
 export function Relocks() {
-    const [filter, setFilter] = useState<(typeof FILTERS)[number]>("pending");
+    const [filter, setFilter] = useHashTab(FILTERS);
     const [limit, setLimit] = useState(PAGE);
     const q = useQuery({
         queryKey: ["admin-relocks", filter, limit],
@@ -71,7 +73,7 @@ function Row({ r }: { r: AdminRelock }) {
         <Card className="space-y-3 !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <div className="font-semibold">{who}</div>
+                    <UserLink id={r.request.userId}>{who}</UserLink>
                     <div className="text-xs text-[var(--hint)]">
                         {new Date(r.request.createdAt).toLocaleString()}
                         {r.request.appliedAt &&

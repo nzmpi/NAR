@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import type { SupportMessage, SupportThread } from "../lib/types";
-import { Button, Card, ErrorText, Hint } from "../components/ui";
+import { Button, Card, ErrorText, Hint, UserLink } from "../components/ui";
 
 // Server limit for a reply; the bot adds a header and footer around it.
 const MAX = 3900;
@@ -67,6 +67,18 @@ function Thread({ t }: { t: SupportThread }) {
         queryFn: () => api<SupportMessage[]>(`/admin/support/${t.userId}`),
         refetchInterval: 30_000,
     });
+    // Opens at the newest message. Follows new ones only from the end of the
+    // list, so reading older messages is not interrupted.
+    const list = useRef<HTMLUListElement>(null);
+    const newest = q.data?.at(-1)?.id;
+    const atEnd = useRef(true);
+    const toEnd = () => {
+        atEnd.current = true;
+        list.current?.scrollTo(0, list.current.scrollHeight);
+    };
+    useEffect(() => {
+        if (atEnd.current) toEnd();
+    }, [newest]);
     const reply = useAction({
         mutationFn: (_: void, key) =>
             api(`/admin/support/${t.userId}`, {
@@ -76,9 +88,12 @@ function Thread({ t }: { t: SupportThread }) {
             }),
         onSuccess: () => {
             setText("");
+            toEnd();
             qc.invalidateQueries({ queryKey: ["admin-support"] });
         },
     });
+
+    const canSend = !!text.trim() && !reply.isPending;
 
     // Clears Unanswered without a reply; the next user message sets it again.
     const done = useAction({
@@ -93,9 +108,10 @@ function Thread({ t }: { t: SupportThread }) {
     });
 
     return (
-        <Card className="space-y-3 !p-4">
+        // The height leaves room for the page header, so Send stays in view unscrolled.
+        <Card className="sticky top-4 max-h-[calc(100vh-6.5rem)] flex flex-col gap-3 !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{who(t)}</span>
+                <UserLink id={t.userId}>{who(t)}</UserLink>
                 {t.unanswered && (
                     <Button
                         variant="ghost"
@@ -108,7 +124,16 @@ function Thread({ t }: { t: SupportThread }) {
             </div>
             {q.isLoading && <Hint>Loading…</Hint>}
             <ErrorText error={q.error} />
-            <ul aria-label="Messages" className="flex flex-col gap-2">
+            <ul
+                ref={list}
+                onScroll={(e) => {
+                    const l = e.currentTarget;
+                    atEnd.current =
+                        l.scrollHeight - l.scrollTop - l.clientHeight < 20;
+                }}
+                aria-label="Messages"
+                className="flex min-h-0 flex-col gap-2 overflow-y-auto"
+            >
                 {q.data?.map((m) => (
                     <li
                         key={m.id}
@@ -134,14 +159,19 @@ function Thread({ t }: { t: SupportThread }) {
                     setText(e.target.value);
                     reply.rekey();
                 }}
-                className="w-full rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
+                onKeyDown={(e) => {
+                    if (
+                        e.key === "Enter" &&
+                        (e.ctrlKey || e.metaKey) &&
+                        canSend
+                    )
+                        reply.mutate();
+                }}
+                className="w-full shrink-0 rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
             />
             <div className="flex items-center justify-between gap-3">
                 <Hint>The user gets the reply in Telegram.</Hint>
-                <Button
-                    disabled={!text.trim() || reply.isPending}
-                    onClick={() => reply.mutate()}
-                >
+                <Button disabled={!canSend} onClick={() => reply.mutate()}>
                     Send reply
                 </Button>
             </div>

@@ -1,4 +1,13 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+    and,
+    desc,
+    eq,
+    getTableColumns,
+    inArray,
+    isNotNull,
+    isNull,
+    sql,
+} from "drizzle-orm";
 import {
     admins,
     assets,
@@ -393,8 +402,16 @@ export function adminListDeposits(
 
 export function adminListTransfers(database: Database, unmatchedOnly: boolean) {
     return database
-        .select()
+        .select({
+            ...getTableColumns(depositTransfers),
+            userId: vaults.userId,
+            telegramId: users.telegramId,
+            username: users.username,
+            vaultAddress: vaults.address,
+        })
         .from(depositTransfers)
+        .innerJoin(vaults, eq(vaults.id, depositTransfers.vaultId))
+        .innerJoin(users, eq(users.id, vaults.userId))
         .where(unmatchedOnly ? isNull(depositTransfers.intentId) : undefined)
         .orderBy(desc(depositTransfers.createdAt))
         .limit(LIMIT);
@@ -579,18 +596,23 @@ export async function adminListSettlements(
 }
 
 export function adminListAudit(database: Database) {
-    return database
-        .select({
-            id: auditLogs.id,
-            action: auditLogs.action,
-            entityType: auditLogs.entityType,
-            entityId: auditLogs.entityId,
-            details: auditLogs.details,
-            createdAt: auditLogs.createdAt,
-            adminTelegramId: admins.telegramId,
-        })
-        .from(auditLogs)
-        .innerJoin(admins, eq(admins.id, auditLogs.adminId))
-        .orderBy(desc(auditLogs.createdAt))
-        .limit(200);
+    return (
+        database
+            .select({
+                id: auditLogs.id,
+                action: auditLogs.action,
+                entityType: auditLogs.entityType,
+                entityId: auditLogs.entityId,
+                details: auditLogs.details,
+                createdAt: auditLogs.createdAt,
+                adminTelegramId: admins.telegramId,
+                adminUsername: users.username,
+            })
+            .from(auditLogs)
+            .innerJoin(admins, eq(admins.id, auditLogs.adminId))
+            // Left: an admin who never opened the Mini App has no users row.
+            .leftJoin(users, eq(users.telegramId, admins.telegramId))
+            .orderBy(desc(auditLogs.createdAt))
+            .limit(200)
+    );
 }

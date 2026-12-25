@@ -16,9 +16,8 @@ export function formatUnits(
         .padStart(decimals, "0")
         .slice(0, maxFrac);
     frac = frac.padEnd(maxFrac, "0");
-    const w = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     // Whole amounts drop the cents: "60", not "60.00"; "60.50" keeps both.
-    return `${neg ? "-" : ""}${w}${/[1-9]/.test(frac) ? "." + frac : ""}`;
+    return `${neg ? "-" : ""}${whole}${/[1-9]/.test(frac) ? "." + frac : ""}`;
 }
 
 // Every decimal, for amounts someone must send: formatUnits cuts to maxFrac.
@@ -40,7 +39,25 @@ export function parseUnits(input: string, decimals: number): bigint | null {
     );
 }
 
+// The fund total an admin typed, against the last recorded one.
+export function checkTotal(total: string, last: string | bigint) {
+    const value = parseUnits(total, USD_DECIMALS);
+    const prev = BigInt(last);
+    const diff = value === null ? null : value - prev;
+    const compare = diff !== null && prev > 0n;
+    return {
+        value,
+        prev,
+        diff,
+        changePct: compare ? Number((diff * 10_000n) / prev) / 100 : null,
+        // Keep equal to the server's large_move check (LARGE_MOVE_BPS).
+        big: compare && (diff < 0n ? -diff : diff) * 10_000n > prev * 1_000n,
+    };
+}
+
 export const pct = (x: number | null | undefined, digits = 2) =>
     x === null || x === undefined ? "–" : `${(x * 100).toFixed(digits)}%`;
+export const signedPct = (x: number) =>
+    `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}%`;
 export const bpsPct = (bps: number) =>
     `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
