@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
-import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
+import { fmtUsd, formatExact, formatUnits, parseUnits } from "../lib/money";
 import type { AdminPools, AdminWithdrawal } from "../lib/types";
 import {
     Badge,
@@ -118,7 +118,7 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
     const who = r.username ? `@${r.username}` : r.telegramId;
     const payout =
         r.decimals !== undefined
-            ? `${formatUnits(w.payoutAmount, r.decimals, 2)} ${r.symbol}`
+            ? `${formatExact(w.payoutAmount, r.decimals)} ${r.symbol}`
             : `${r.symbol} (see net USD)`;
 
     return (

@@ -21,6 +21,10 @@ export function formatUnits(
     return `${neg ? "-" : ""}${w}${/[1-9]/.test(frac) ? "." + frac : ""}`;
 }
 
+// Every decimal, for amounts someone must send: formatUnits cuts to maxFrac.
+export const formatExact = (value: string | bigint, decimals: number) =>
+    formatUnits(value, decimals, decimals).replace(/(\.\d\d\d*?)0+$/, "$1");
+
 export const fmtUsd = (micro: string | bigint, maxFrac = 2) =>
     formatUnits(micro, USD_DECIMALS, maxFrac);
 
