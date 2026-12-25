@@ -67,18 +67,21 @@ export function Withdrawals() {
         if (!c?.data || c.error) return undefined;
         return c.data.length >= PAGE ? `${PAGE}+` : c.data.length;
     };
-    const rows = q.data?.filter((r) => matchesUser(search, r));
+    const rows = q.data ?? [];
+    const found = rows.filter((r) => matchesUser(search, r));
+    // Rows the search leaves out are hidden, not removed: an open panel keeps its input.
     const row = (r: AdminWithdrawal) => (
-        <Row
-            key={r.withdrawal.id}
-            r={r}
-            pools={pools.data}
-            chain={
-                chains.data?.find((c) => c.chainId === r.chainId)?.name ??
-                `chain ${r.chainId}`
-            }
-            badge={filter !== "pending"}
-        />
+        <div key={r.withdrawal.id} hidden={!found.includes(r)}>
+            <Row
+                r={r}
+                pools={pools.data}
+                chain={
+                    chains.data?.find((c) => c.chainId === r.chainId)?.name ??
+                    `chain ${r.chainId}`
+                }
+                badge={filter !== "pending"}
+            />
+        </div>
     );
 
     return (
@@ -127,24 +130,28 @@ export function Withdrawals() {
                     </Button>
                 </div>
             )}
-            {rows?.length === 0 && (
+            {q.data && found.length === 0 && (
                 <Hint>
                     No {filter === "all" ? "" : `${filter} `}withdrawals
                     {search.trim() ? " for this user" : ""}.
                 </Hint>
             )}
-            {filter === "pending"
-                ? GROUPS.map(([title, has]) => {
-                      const items = rows?.filter((r) => has(r.withdrawal));
-                      return items?.length ? (
-                          <Group key={title} title={title} count={items.length}>
-                              {items.map(row)}
-                          </Group>
-                      ) : null;
-                  })
-                : !!rows?.length && (
-                      <div className="space-y-3">{rows.map(row)}</div>
-                  )}
+            {filter === "pending" ? (
+                GROUPS.map(([title, has]) => {
+                    const mine = (r: AdminWithdrawal) => has(r.withdrawal);
+                    return (
+                        <Group
+                            key={title}
+                            title={title}
+                            count={found.filter(mine).length}
+                        >
+                            {rows.filter(mine).map(row)}
+                        </Group>
+                    );
+                })
+            ) : (
+                <div className="flex flex-col gap-3">{rows.map(row)}</div>
+            )}
             <ShowMore
                 count={q.data?.length ?? 0}
                 limit={limit}
@@ -165,7 +172,7 @@ function Group({
 }) {
     const [open, setOpen] = useState(true);
     return (
-        <section>
+        <section hidden={!count}>
             <h2>
                 <button
                     aria-expanded={open}
@@ -184,7 +191,7 @@ function Group({
                 </button>
             </h2>
             {/* Hidden, not removed: a half-typed tx hash survives a collapse. */}
-            <div hidden={!open} className="space-y-3 pt-3">
+            <div hidden={!open} className="flex flex-col gap-3 pt-3">
                 {children}
             </div>
         </section>

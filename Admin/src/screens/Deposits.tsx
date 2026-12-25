@@ -78,7 +78,9 @@ export function Deposits() {
     const inGroup = (d: AdminDeposit, g: Group) =>
         g === "all" ||
         (GROUPS[g] as readonly string[]).includes(d.intent.status);
-    const rows = all.filter((d) => inGroup(d, group) && matchesUser(search, d));
+    const rows = all.filter((d) => inGroup(d, group));
+    // Rows the search leaves out are hidden, not removed: an open panel keeps its input.
+    const found = rows.filter((d) => matchesUser(search, d));
 
     return (
         <div className="space-y-4">
@@ -109,7 +111,7 @@ export function Deposits() {
             </div>
             {q.isLoading && <Hint>Loading…</Hint>}
             <ErrorText error={q.error} />
-            {!q.isLoading && rows.length === 0 && (
+            {!q.isLoading && found.length === 0 && (
                 <Hint>
                     {!search.trim()
                         ? "Nothing here."
@@ -118,9 +120,11 @@ export function Deposits() {
                           : `No deposits for this user in "${tabName(group)}".`}
                 </Hint>
             )}
-            <div className="space-y-3">
+            <div className="flex flex-col gap-3">
                 {rows.map((d) => (
-                    <DepositRow key={d.intent.id} d={d} pools={pools.data} />
+                    <div key={d.intent.id} hidden={!found.includes(d)}>
+                        <DepositRow d={d} pools={pools.data} />
+                    </div>
                 ))}
             </div>
             <ShowMore
