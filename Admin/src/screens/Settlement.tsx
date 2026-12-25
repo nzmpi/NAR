@@ -151,6 +151,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                                 setConfirm(false);
                                 setChecked(false);
                                 if (run.data) run.reset();
+                                if (preset) setPreset(null);
                             }}
                             placeholder="e.g. 12500.00"
                             className="display min-w-0 flex-1 bg-transparent pl-1.5 text-[26px] font-semibold outline-none tnum"
