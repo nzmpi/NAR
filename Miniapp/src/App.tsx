@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, getInitData, setDemo } from "./lib/api";
 import type { AccessStatus } from "./lib/types";
-import { ErrorText, Hint, Skeleton } from "./components/ui";
+import { Hint, LoadError, Skeleton } from "./components/ui";
 import { Home } from "./screens/Home";
 import { Deposit } from "./screens/Deposit";
 import { Withdraw } from "./screens/Withdraw";
@@ -31,6 +31,7 @@ const TABS = [
     { id: "support", label: "Support", icon: "M4 5h16v11H9l-5 4z" },
 ] as const;
 export type Tab = (typeof TABS)[number]["id"];
+const TAB_KEY = "tab";
 
 // Follow Telegram's theme; outside Telegram (no initData), follow the OS.
 function useDarkTheme() {
@@ -54,7 +55,12 @@ function useDarkTheme() {
 
 export default function App() {
     useDarkTheme();
-    const [tab, setTab] = useState<Tab>("home");
+    const [tab, setTab] = useState<Tab>(
+        () =>
+            TABS.find((t) => t.id === sessionStorage.getItem(TAB_KEY))?.id ??
+            "home",
+    );
+    useEffect(() => sessionStorage.setItem(TAB_KEY, tab), [tab]);
     const access = useQuery({
         queryKey: ["access"],
         queryFn: () => api<AccessStatus>("/me/access"),
@@ -84,6 +90,24 @@ export default function App() {
         window.scrollTo(0, 0);
     };
 
+    // Telegram's Back button: closes an open sheet first, else returns to Home.
+    const tg = window.Telegram?.WebApp;
+    const back = tg?.isVersionAtLeast?.("6.1") ? tg.BackButton : undefined;
+    useEffect(() => {
+        if (!back) return;
+        const onBack = () => {
+            const sheet = document.querySelector("dialog[open]");
+            if (sheet) (sheet as HTMLDialogElement).close();
+            else go("home");
+        };
+        back.onClick(onBack);
+        return () => back.offClick(onBack);
+    }, [back]);
+    useEffect(() => {
+        if (tab === "home") back?.hide();
+        else back?.show();
+    }, [back, tab]);
+
     if (!getInitData())
         return (
             <div className="p-6">
@@ -93,7 +117,12 @@ export default function App() {
     if (access.error || me.error)
         return (
             <div className="p-6">
-                <ErrorText error={access.error || me.error} />
+                <LoadError
+                    queries={[
+                        ["your access", access],
+                        ["your account", me],
+                    ]}
+                />
             </div>
         );
     if (access.isPending || me.isPending)
@@ -109,7 +138,7 @@ export default function App() {
                 <Home go={go} access={demo ? access.data : undefined} />
             )}
             {tab === "deposit" && <Deposit />}
-            {tab === "withdraw" && <Withdraw />}
+            {tab === "withdraw" && <Withdraw go={go} />}
             {tab === "relock" && <Relock />}
             {tab === "history" && <History />}
             {tab === "support" && <Support />}
@@ -125,26 +154,62 @@ export default function App() {
                                 key={t.id}
                                 aria-current={on ? "page" : undefined}
                                 onClick={() => go(t.id)}
-                                className={`flex min-h-[52px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] ${on ? "font-semibold text-[var(--accent-ink)]" : "font-medium text-[var(--hint)]"}`}
+                                className={`flex min-h-[52px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] ${on ? "font-semibold" : "font-medium text-[var(--hint)]"}`}
                             >
-                                <span
-                                    className={`flex h-7 w-[52px] items-center justify-center rounded-full ${on ? "bg-[var(--accent-soft)]" : ""}`}
-                                >
+                                <span className="flex h-7 w-[52px] items-center justify-center">
                                     <svg
                                         width="22"
                                         height="22"
                                         viewBox="0 0 24 24"
                                         fill="none"
-                                        stroke="currentColor"
+                                        stroke={
+                                            on
+                                                ? "url(#nav-gradient)"
+                                                : "currentColor"
+                                        }
                                         strokeWidth="2"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
                                         aria-hidden="true"
                                     >
+                                        {on && (
+                                            // In user space: a straight stroke has no box to fill.
+                                            <linearGradient
+                                                id="nav-gradient"
+                                                gradientUnits="userSpaceOnUse"
+                                                x1="2"
+                                                x2="22"
+                                                y1="0"
+                                                y2="0"
+                                            >
+                                                <stop
+                                                    offset="0"
+                                                    style={{
+                                                        stopColor:
+                                                            "var(--nav-a)",
+                                                    }}
+                                                />
+                                                <stop
+                                                    offset="1"
+                                                    style={{
+                                                        stopColor:
+                                                            "var(--nav-b)",
+                                                    }}
+                                                />
+                                            </linearGradient>
+                                        )}
                                         <path d={t.icon} />
                                     </svg>
                                 </span>
-                                {t.label}
+                                <span
+                                    className={
+                                        on
+                                            ? "bg-linear-to-r from-[var(--nav-a)] to-[var(--nav-b)] bg-clip-text text-transparent forced-colors:bg-none forced-colors:text-[CanvasText]"
+                                            : undefined
+                                    }
+                                >
+                                    {t.label}
+                                </span>
                             </button>
                         );
                     })}

@@ -3,6 +3,15 @@ interface TelegramWebApp {
     colorScheme?: "light" | "dark";
     onEvent?(event: "themeChanged", cb: () => void): void;
     offEvent?(event: "themeChanged", cb: () => void): void;
+    isVersionAtLeast?(version: string): boolean;
+    openLink?(url: string): void;
+    BackButton?: {
+        isVisible: boolean;
+        show(): void;
+        hide(): void;
+        onClick(cb: () => void): void;
+        offClick(cb: () => void): void;
+    };
     ready(): void;
     expand(): void;
     close(): void;

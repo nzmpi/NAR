@@ -1,14 +1,19 @@
 import { fmtDateTime as full } from "../lib/dates";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { fmtUsd, formatUnits } from "../lib/money";
-import { POOL_LABEL, type Intent } from "../lib/types";
+import { POOL_LABEL, type Intent, type RelockRow } from "../lib/types";
 import { useAssets, useRelocks, useWithdrawals } from "../lib/queries";
 import {
     Button,
+    Confirm,
+    Details,
     ErrorText,
     Header,
+    LoadError,
+    Onchain,
+    Sheet,
     Segmented,
     Skeleton,
     statusOf,
@@ -22,11 +27,16 @@ interface Item {
     title: string;
     amount: string;
     gain?: boolean;
+    dim?: boolean; // nothing moved
     status: string;
     note?: string;
     problem?: string; // rejection or failure reason
     details: (readonly [string, ReactNode])[]; // shown in the popup
-    cancel?: { label: string; run: (done: () => void) => void };
+    cancel?: {
+        label: string;
+        question: string;
+        run: (done: () => void) => void;
+    };
     // A question for the user, with a button that answers yes.
     ask?: { text: string; label: string; run: (done: () => void) => void };
 }
@@ -71,9 +81,16 @@ const when = (t: string) =>
               month: "short",
           });
 
-const Mono = ({ children }: { children: string }) => (
-    <span className="font-mono text-xs break-all">{children}</span>
-);
+// The sheet's heading already shows one item's amount and status, so only say
+// what moved when the heading says "all" or a different figure.
+const oneRelock = (i: RelockRow["items"][number]): [string, ReactNode][] => [
+    [
+        `Into ${i.targetPool ? POOL_LABEL[i.targetPool] : "—"}`,
+        i.appliedUsd && (i.isMax || i.appliedUsd !== i.amountUsd)
+            ? `Moved $${fmtUsd(i.appliedUsd)}`
+            : "",
+    ],
+];
 
 export function History() {
     const qc = useQueryClient();
@@ -125,65 +142,79 @@ export function History() {
                 <Skeleton header={false} />
             </div>
         );
-    const err = assets.error || deposits.error || wd.error || rl.error;
-    if (err)
+    if (assets.error || deposits.error || wd.error || rl.error)
         return (
             <div className="flex flex-col gap-3">
                 {header}
-                <ErrorText error={err} />
+                <LoadError
+                    queries={[
+                        ["tokens", assets],
+                        ["deposits", deposits],
+                        ["withdrawals", wd],
+                        ["relocks", rl],
+                    ]}
+                />
             </div>
         );
 
     const busy = cancelW.isPending || cancelR.isPending || confirmW.isPending;
     const items: Item[] = [
-        ...deposits
-            .data!.filter(
-                (d) => d.status !== "cancelled" && d.status !== "expired",
-            )
-            .map((d): Item => {
-                const a = assets.data!.find((x) => x.assetId === d.assetId);
-                const units = (v: string) =>
-                    `${formatUnits(v, a?.decimals ?? 6, 2)} ${a?.symbol ?? ""}`;
-                const split = d.allocations
-                    .map(
-                        (x) =>
-                            `${POOL_LABEL[x.pool] ?? "Manager"} ${x.bps / 100}%`,
-                    )
-                    .join(", ");
-                return {
-                    key: "d" + d.id,
-                    t: d.createdAt,
-                    kind: "deposit",
-                    title: "Deposit",
-                    status: d.status,
-                    amount: d.confirmedAmountUsd
-                        ? `+$${fmtUsd(d.confirmedAmountUsd)}`
-                        : units(d.intendedAmount),
-                    gain: !!d.confirmedAmountUsd,
-                    note: split,
-                    problem: d.rejectionReason ?? undefined,
-                    details: [
-                        ["Created", full(d.createdAt)],
-                        ["Amount to send", units(d.intendedAmount)],
-                        ...(d.confirmedAmount
-                            ? [["Received", units(d.confirmedAmount)] as const]
-                            : []),
-                        ...(d.confirmedAmountUsd
-                            ? [
-                                  [
-                                      "Credited",
-                                      `$${fmtUsd(d.confirmedAmountUsd)}`,
-                                  ] as const,
-                              ]
-                            : []),
-                        ["Chain", a?.chainName ?? "—"],
-                        ["Split", split],
-                        ...(d.status === "intent"
-                            ? [["Valid until", full(d.expiresAt)] as const]
-                            : []),
-                    ],
-                };
-            }),
+        ...deposits.data!.map((d): Item => {
+            const a = assets.data!.find((x) => x.assetId === d.assetId);
+            const amount = (v: string) => formatUnits(v, a?.decimals ?? 6, 2);
+            const units = (v: string) => `${amount(v)} ${a?.symbol ?? ""}`;
+            const split = d.allocations
+                .map(
+                    (x) => `${POOL_LABEL[x.pool] ?? "Manager"} ${x.bps / 100}%`,
+                )
+                .join(", ");
+            const got = d.confirmedAmount;
+            return {
+                key: "d" + d.id,
+                t: d.createdAt,
+                kind: "deposit",
+                title: "Deposit",
+                status: d.status,
+                amount: d.confirmedAmountUsd
+                    ? `+$${fmtUsd(d.confirmedAmountUsd)}`
+                    : units(d.intendedAmount),
+                gain: !!d.confirmedAmountUsd,
+                dim: d.status === "cancelled" || d.status === "expired",
+                note: split,
+                problem: d.rejectionReason ?? undefined,
+                details: [
+                    ["Created", full(d.createdAt)],
+                    ...(got
+                        ? [
+                              ...(amount(got) !== amount(d.intendedAmount)
+                                  ? [
+                                        [
+                                            "You planned",
+                                            units(d.intendedAmount),
+                                        ] as const,
+                                    ]
+                                  : []),
+                              [
+                                  "You sent",
+                                  `${units(got)} on ${a?.chainName ?? "—"}`,
+                              ] as const,
+                              ["Split", split] as const,
+                          ]
+                        : [
+                              ["Chain", a?.chainName ?? "—"] as const,
+                              ["Split", split] as const,
+                              ...(d.status === "intent"
+                                  ? [
+                                        [
+                                            "Valid until",
+                                            full(d.expiresAt),
+                                        ] as const,
+                                    ]
+                                  : []),
+                          ]),
+                ],
+            };
+        }),
         ...wd.data!.map((w): Item => {
             const a = assets.data!.find((x) => x.assetId === w.assetId);
             return {
@@ -210,9 +241,9 @@ export function History() {
                         : undefined,
                 details: [
                     ["Requested", full(w.createdAt)],
-                    ["Amount", `$${fmtUsd(w.grossAmountUsd)}`],
-                    ["Early fee", `$${fmtUsd(w.earlyFeeUsd)}`],
-                    ["You receive", `$${fmtUsd(w.netPayoutUsd)}`],
+                    ...(BigInt(w.earlyFeeUsd) > 0n
+                        ? [["Early fee", `−$${fmtUsd(w.earlyFeeUsd)}`] as const]
+                        : []),
                     ...(w.requestedNetUsd &&
                     w.requestedNetUsd !== w.netPayoutUsd
                         ? [
@@ -223,16 +254,31 @@ export function History() {
                           ]
                         : []),
                     [
-                        "Payout",
-                        `${formatUnits(w.payoutAmount, a?.decimals ?? 6, 2)} ${a?.symbol ?? ""}`,
+                        "You receive",
+                        `${formatUnits(w.payoutAmount, a?.decimals ?? 6, 2)} ${a?.symbol ?? ""} on ${a?.chainName ?? "—"}`,
                     ],
-                    ["Chain", a?.chainName ?? "—"],
-                    ["To", <Mono>{w.destinationAddress}</Mono>],
+                    [
+                        "To",
+                        <Onchain
+                            value={w.destinationAddress}
+                            chainId={a?.chainId}
+                            what="address"
+                        />,
+                    ],
                     ...(w.processedAt
                         ? [["Paid", full(w.processedAt)] as const]
                         : []),
                     ...(w.txHash
-                        ? [["Transaction", <Mono>{w.txHash}</Mono>] as const]
+                        ? [
+                              [
+                                  "Transaction",
+                                  <Onchain
+                                      value={w.txHash}
+                                      chainId={a?.chainId}
+                                      what="transaction"
+                                  />,
+                              ] as const,
+                          ]
                         : []),
                 ],
                 ask:
@@ -251,6 +297,7 @@ export function History() {
                     (!w.lockedAt || !!w.awaitingUserAt)
                         ? {
                               label: "Cancel withdrawal",
+                              question: "Cancel this withdrawal?",
                               run: (done) =>
                                   cancelW.mutate(w.id, { onSuccess: done }),
                           }
@@ -281,29 +328,32 @@ export function History() {
                 ...(r.appliedAt
                     ? [["Applied", full(r.appliedAt)] as const]
                     : []),
-                ...r.items.map((i): [string, ReactNode] => [
-                    `Into ${i.targetPool ? POOL_LABEL[i.targetPool] : "—"}`,
-                    <span className="flex flex-col items-end">
-                        <span>
-                            {i.appliedUsd
-                                ? `$${fmtUsd(i.appliedUsd)}`
-                                : i.isMax
-                                  ? "All"
-                                  : `$${fmtUsd(i.amountUsd ?? "0")}`}{" "}
-                            · {statusOf(i.status)[0]}
-                        </span>
-                        {i.failureReason && (
-                            <span className="text-xs text-[var(--bad)]">
-                                {i.failureReason}
-                            </span>
-                        )}
-                    </span>,
-                ]),
+                ...(r.items.length === 1
+                    ? oneRelock(r.items[0])
+                    : r.items.map((i): [string, ReactNode] => [
+                          `Into ${i.targetPool ? POOL_LABEL[i.targetPool] : "—"}`,
+                          <span className="flex flex-col items-end">
+                              <span>
+                                  {i.appliedUsd
+                                      ? `$${fmtUsd(i.appliedUsd)}`
+                                      : i.isMax
+                                        ? "All"
+                                        : `$${fmtUsd(i.amountUsd ?? "0")}`}{" "}
+                                  · {statusOf(i.status)[0]}
+                              </span>
+                              {i.failureReason && (
+                                  <span className="text-xs text-[var(--bad)]">
+                                      {i.failureReason}
+                                  </span>
+                              )}
+                          </span>,
+                      ])),
             ],
             cancel:
                 r.status === "pending"
                     ? {
                           label: "Cancel relock",
+                          question: "Cancel this relock?",
                           run: (done) =>
                               cancelR.mutate(r.id, { onSuccess: done }),
                       }
@@ -326,7 +376,7 @@ export function History() {
         <div className="flex flex-col gap-2.5">
             {header}
             {open && (
-                <Details
+                <ItemSheet
                     item={open}
                     busy={busy}
                     error={cancelW.error || cancelR.error || confirmW.error}
@@ -391,7 +441,7 @@ export function History() {
                                     </span>
                                     <span className="flex flex-col items-end gap-0.5 text-right">
                                         <span
-                                            className={`font-semibold ${it.gain ? "text-[var(--good)]" : ""}`}
+                                            className={`font-semibold ${it.gain ? "text-[var(--good)]" : it.dim ? "text-[var(--hint)]" : ""}`}
                                         >
                                             {it.amount}
                                         </span>
@@ -416,8 +466,8 @@ export function History() {
     );
 }
 
-// Bottom sheet with everything we know about one action. Native <dialog> gives Esc, focus trap and a backdrop.
-function Details({
+// Bottom sheet with everything we know about one action.
+function ItemSheet({
     item,
     busy,
     error,
@@ -428,76 +478,60 @@ function Details({
     error: unknown;
     onClose: () => void;
 }) {
-    const ref = useRef<HTMLDialogElement>(null);
-    useEffect(() => ref.current?.showModal(), []);
     const [label, tone] = statusOf(item.status);
     return (
-        <dialog
-            ref={ref}
-            onClose={onClose}
-            onClick={(e) => e.target === ref.current && ref.current.close()}
-            aria-label={`${item.title} details`}
-            className="mx-auto mt-auto mb-0 max-h-[85vh] w-full max-w-[520px] rounded-t-[24px] bg-[var(--card)] text-[var(--fg)] backdrop:bg-black/45"
-        >
-            <div className="flex flex-col gap-4 p-5 pb-7">
-                <div className="flex items-start justify-between gap-3">
-                    <div>
-                        <h2 className="text-lg font-bold">{item.title}</h2>
-                        <p
-                            className={`text-sm font-medium ${tone === "warn" ? "text-[var(--warn)]" : tone === "bad" ? "text-[var(--bad)]" : tone === "good" ? "text-[var(--good)]" : "text-[var(--hint)]"}`}
-                        >
-                            {label}
-                        </p>
-                    </div>
-                    <span
-                        className={`text-xl font-bold ${item.gain ? "text-[var(--good)]" : ""}`}
-                    >
-                        {item.amount}
-                    </span>
-                </div>
-                {item.problem && (
-                    <p className="rounded-xl bg-[var(--bad-soft)] px-3 py-2 text-sm text-[var(--bad)]">
-                        {item.problem}
-                    </p>
-                )}
-                <dl className="flex flex-col">
-                    {item.details.map(([k, v], n) => (
-                        <div
-                            key={n}
-                            className="flex justify-between gap-4 border-t border-[var(--row)] py-2.5 text-sm first:border-t-0"
-                        >
-                            <dt className="shrink-0 text-[var(--hint)]">{k}</dt>
-                            <dd className="min-w-0 text-right">{v}</dd>
+        <Sheet label={`${item.title} details`} onClose={onClose}>
+            {(close) => (
+                <>
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-bold">{item.title}</h2>
+                            <p
+                                className={`text-sm font-medium ${tone === "warn" ? "text-[var(--warn)]" : tone === "bad" ? "text-[var(--bad)]" : tone === "good" ? "text-[var(--good)]" : "text-[var(--hint)]"}`}
+                            >
+                                {label}
+                            </p>
                         </div>
-                    ))}
-                </dl>
-                {item.ask && (
-                    <p className="rounded-xl bg-[var(--warn-soft)] px-3 py-2 text-sm font-medium text-[var(--warn)]">
-                        {item.ask.text}
-                    </p>
-                )}
-                <ErrorText error={error} />
-                {item.ask && (
-                    <Button
-                        disabled={busy}
-                        onClick={() => item.ask!.run(onClose)}
-                    >
-                        {item.ask.label}
+                        <span
+                            className={`text-xl font-bold ${item.gain ? "text-[var(--good)]" : item.dim ? "text-[var(--hint)]" : ""}`}
+                        >
+                            {item.amount}
+                        </span>
+                    </div>
+                    {item.problem && (
+                        <p className="rounded-xl bg-[var(--bad-soft)] px-3 py-2 text-sm text-[var(--bad)]">
+                            {item.problem}
+                        </p>
+                    )}
+                    <Details rows={item.details} />
+                    {item.ask && (
+                        <p className="rounded-xl bg-[var(--warn-soft)] px-3 py-2 text-sm font-medium text-[var(--warn)]">
+                            {item.ask.text}
+                        </p>
+                    )}
+                    <ErrorText error={error} />
+                    {item.ask && (
+                        <Button
+                            disabled={busy}
+                            onClick={() => item.ask!.run(onClose)}
+                        >
+                            {item.ask.label}
+                        </Button>
+                    )}
+                    {item.cancel && (
+                        <Confirm
+                            label={item.cancel.label}
+                            question={item.cancel.question}
+                            keep="Keep it"
+                            pending={busy}
+                            onConfirm={() => item.cancel!.run(onClose)}
+                        />
+                    )}
+                    <Button variant="ghost" onClick={close}>
+                        Close
                     </Button>
-                )}
-                {item.cancel && (
-                    <Button
-                        variant="danger"
-                        disabled={busy}
-                        onClick={() => item.cancel!.run(onClose)}
-                    >
-                        {busy ? "Cancelling…" : item.cancel.label}
-                    </Button>
-                )}
-                <Button variant="ghost" onClick={() => ref.current?.close()}>
-                    Close
-                </Button>
-            </div>
-        </dialog>
+                </>
+            )}
+        </Sheet>
     );
 }

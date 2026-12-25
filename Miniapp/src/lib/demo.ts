@@ -197,18 +197,20 @@ function previewWithdrawal(b: {
     lockSelections?: { lotId: string; grossUsd?: string; max?: boolean }[];
 }) {
     const gross = BigInt(b.amountUsd ?? 0);
-    const locked = (b.lockSelections ?? []).reduce((s, x) => {
+    const lots = (b.lockSelections ?? []).map((x) => {
         const l = LOTS.find((y) => y.lotId === x.lotId);
         const avail = l ? BigInt(l.valueUsd) - BigInt(l.reservedUsd) : 0n;
-        return s + (x.max ? avail : BigInt(x.grossUsd ?? 0));
-    }, 0n);
+        const g = x.max ? avail : BigInt(x.grossUsd ?? 0);
+        return { poolKey: l?.pool, grossUsd: String(g), early: true };
+    });
+    const locked = lots.reduce((s, l) => s + BigInt(l.grossUsd), 0n);
     const fee = locked / 10n;
     return {
         grossUsd: String(gross),
         feeUsd: String(fee),
         netUsd: String(gross - fee),
         payoutAmount: String(gross - fee),
-        lots: [],
+        lots,
     };
 }
 
