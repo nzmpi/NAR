@@ -11,6 +11,7 @@ import {
     Input,
     Onchain,
     Select,
+    UserLink,
     Warn,
 } from "../components/ui";
 
@@ -113,6 +114,20 @@ function TransferRow({
                     {new Date(t.createdAt).toLocaleString()}
                 </span>
             </div>
+            {t.userId && (
+                <div className="text-sm">
+                    <span className="text-[var(--hint)]">User: </span>
+                    <UserLink id={t.userId}>
+                        {t.username ? `@${t.username}` : t.telegramId}
+                    </UserLink>
+                </div>
+            )}
+            {t.vaultAddress && (
+                <div className="text-sm">
+                    <span className="text-[var(--hint)]">Vault: </span>
+                    <Onchain value={t.vaultAddress} chainId={chainId} />
+                </div>
+            )}
             <div className="text-sm">
                 <span className="text-[var(--hint)]">Tx: </span>
                 <Onchain value={t.txHash} chainId={chainId} />

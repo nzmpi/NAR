@@ -1,11 +1,11 @@
-import { Component } from "react";
+import { Component, useEffect, useState } from "react";
 import type {
     ButtonHTMLAttributes,
     InputHTMLAttributes,
     ReactNode,
     SelectHTMLAttributes,
 } from "react";
-import { fmtUsd } from "../lib/money";
+import { fmtUsd, parseUnits } from "../lib/money";
 import type { AdminPools } from "../lib/types";
 
 export const Card = ({
@@ -78,15 +78,77 @@ export function InTransit({ pools }: { pools?: AdminPools }) {
     const out = BigInt(pools?.unpaidPayoutsUsd ?? 0);
     const incoming = BigInt(pools?.inactiveDepositsUsd ?? 0);
     const parts = [
-        out > 0n && `$${fmtUsd(out)} in locked payouts not marked paid`,
-        incoming > 0n && `$${fmtUsd(incoming)} in swept deposits not active`,
+        out > 0n && `$${fmtUsd(out)} locked payouts`,
+        incoming > 0n && `$${fmtUsd(incoming)} swept deposits`,
     ].filter(Boolean);
     if (!parts.length) return null;
+    return <Warn>Leave out if still in the treasury: {parts.join(", ")}.</Warn>;
+}
+
+// The fund total an admin typed, against the last recorded one.
+export function checkTotal(total: string, pools?: AdminPools) {
+    const value = parseUnits(total, 6);
+    const prev = BigInt(pools?.totalAssetsUsd ?? 0);
+    const diff = value === null ? null : value - prev;
+    // Same 10% rule as the server's settlement check.
+    const big =
+        diff !== null && prev > 0n && (diff < 0n ? -diff : diff) * 10n > prev;
+    return { value, prev, diff, big };
+}
+export function TotalField({
+    label,
+    total,
+    onChange,
+    pools,
+}: {
+    label: string;
+    total: string;
+    onChange: (v: string) => void;
+    pools?: AdminPools;
+}) {
+    const { prev, diff, big } = checkTotal(total, pools);
+    const pct =
+        diff !== null && prev > 0n ? Number((diff * 10_000n) / prev) / 100 : 0;
+    const color = big
+        ? "var(--warn)"
+        : diff !== null
+          ? toneOf(diff)
+          : undefined;
     return (
-        <Warn>
-            Not part of this total: {parts.join(" and ")}. Leave it out if it is
-            still in the treasury.
-        </Warn>
+        <>
+            <label className="flex flex-col gap-2 text-sm">
+                {label}
+                <span className="flex h-[52px] max-w-[560px] items-center rounded-[14px] border-2 border-[var(--btn)] bg-[var(--field)] px-4 focus-within:ring-4 focus-within:ring-[var(--accent-soft)]">
+                    <span className="display text-xl text-[var(--hint)]">
+                        $
+                    </span>
+                    <input
+                        inputMode="decimal"
+                        value={total}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="display min-w-0 flex-1 bg-transparent pl-1.5 text-xl font-semibold outline-none tnum"
+                    />
+                </span>
+            </label>
+            <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm tnum">
+                <div>
+                    <dt className="text-xs text-[var(--hint)]">
+                        Last recorded
+                    </dt>
+                    <dd className="font-semibold">
+                        {pools ? `$${fmtUsd(prev)}` : "–"}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-xs text-[var(--hint)]">Change</dt>
+                    <dd className="font-semibold" style={{ color }}>
+                        {pools && diff !== null
+                            ? `${signedUsd(diff, fmtUsd)} (${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}%)`
+                            : "–"}
+                    </dd>
+                </div>
+            </dl>
+        </>
     );
 }
 
@@ -201,7 +263,7 @@ export function Segmented<T extends string>({
     onChange,
     label,
 }: {
-    options: readonly { id: T; label: string; count?: number }[];
+    options: readonly { id: T; label: string; count?: number | string }[];
     value: T;
     onChange: (v: T) => void;
     label: string;
@@ -290,6 +352,154 @@ export function explorerUrl(value: string, chainId?: number) {
     return `${base}/${kind}/${value}`;
 }
 
+// "Copied" or "Not copied" for 2 seconds after copy().
+export function useCopy() {
+    const [state, setState] = useState<"" | "Copied" | "Not copied">("");
+    useEffect(() => {
+        if (!state) return;
+        const t = setTimeout(() => setState(""), 2000);
+        return () => clearTimeout(t);
+    }, [state]);
+    const copy = async (text: string) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setState("Copied");
+        } catch {
+            setState("Not copied"); // no clipboard, or not allowed
+        }
+    };
+    return [state, copy] as const;
+}
+
+export function CopyButton({ value, label }: { value: string; label: string }) {
+    const [state, copy] = useCopy();
+    return (
+        // The margin keeps the 36 px button from making its row taller.
+        <span className="relative -my-2.5 ml-0.5 inline-flex align-middle">
+            <button
+                type="button"
+                aria-label={label}
+                title={label}
+                onClick={(e) => {
+                    e.stopPropagation(); // the row under it may be clickable
+                    copy(value);
+                }}
+                className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ${state === "Copied" ? "text-[var(--good)]" : "text-[var(--hint)] hover:text-[var(--fg)]"}`}
+            >
+                <Icon
+                    size={16}
+                    d={
+                        state === "Copied"
+                            ? "M5 12l5 5L20 7"
+                            : "M9 9h11v11H9zM5 15H4V4h11v1"
+                    }
+                />
+            </button>
+            <span
+                role="status"
+                className={
+                    state &&
+                    "absolute top-[7px] left-[34px] z-10 rounded-lg bg-[var(--fg)] px-2 py-[3px] font-sans text-xs font-semibold whitespace-nowrap text-[var(--bg)]"
+                }
+            >
+                {state}
+            </span>
+        </span>
+    );
+}
+
+export const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="shrink-0"
+    >
+        <path d={d} />
+    </svg>
+);
+
+// A user's name, linked to their details on the Users screen.
+export const UserLink = ({
+    id,
+    children,
+}: {
+    id: string;
+    children: ReactNode;
+}) => (
+    <a
+        href={`#users?open=${id}`}
+        title="Open user"
+        className="font-semibold text-[var(--link)] hover:underline"
+    >
+        {children}
+    </a>
+);
+
+// Second step of an action: takes the place of its button.
+export const Confirm = ({
+    question,
+    action,
+    pending,
+    onConfirm,
+    onCancel,
+}: {
+    question: string;
+    action: string;
+    pending: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) => (
+    <div className="space-y-2 text-left text-sm">
+        <p>{question}</p>
+        <div className="flex gap-2">
+            <Button
+                size="sm"
+                variant="danger"
+                disabled={pending}
+                onClick={onConfirm}
+            >
+                {action}
+            </Button>
+            <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
+                Cancel
+            </Button>
+        </div>
+    </div>
+);
+
+// Searches the rows already loaded, by @username or Telegram ID.
+export const FindUser = ({
+    value,
+    onChange,
+}: {
+    value: string;
+    onChange: (v: string) => void;
+}) => (
+    <Input
+        aria-label="Find user"
+        placeholder="Find user (@username or Telegram ID)"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="!w-[300px]"
+    />
+);
+export function matchesUser(
+    search: string,
+    u: { telegramId: string; username: string | null },
+) {
+    const s = search.trim().toLowerCase().replace(/^@/, "");
+    return (
+        u.telegramId.includes(s) || (u.username ?? "").toLowerCase().includes(s)
+    );
+}
+
 // An address or tx hash, linked to its explorer page when the chain is known.
 export function Onchain({
     value,
@@ -302,27 +512,36 @@ export function Onchain({
 }) {
     const url = explorerUrl(value, chainId);
     const text = short ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
-    if (!url)
-        return (
-            <span className="font-mono text-xs break-all" title={value}>
-                {text}
-            </span>
-        );
     return (
-        <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Open on explorer: ${value}`}
-            className="font-mono text-xs break-all text-[var(--link)] hover:underline"
-        >
-            {text}
-        </a>
+        <>
+            {url ? (
+                <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Open on explorer: ${value}`}
+                    className="font-mono text-xs break-all text-[var(--link)] hover:underline"
+                >
+                    {text}
+                </a>
+            ) : (
+                <span className="font-mono text-xs break-all" title={value}>
+                    {text}
+                </span>
+            )}
+            <CopyButton
+                value={value}
+                label={
+                    value.length === 66 ? "Copy transaction" : "Copy address"
+                }
+            />
+        </>
     );
 }
 
 // Lists are newest-first and capped by the server; "Show more" asks for a larger page.
 export const PAGE = 200;
+export const MAX_ROWS = 1000; // the server refuses a larger limit
 export function ShowMore({
     count,
     limit,
@@ -332,7 +551,7 @@ export function ShowMore({
     limit: number;
     onMore: () => void;
 }) {
-    if (count < limit) return null;
+    if (count < limit || limit >= MAX_ROWS) return null;
     return (
         <div className="flex justify-center">
             <Button variant="ghost" onClick={onMore}>

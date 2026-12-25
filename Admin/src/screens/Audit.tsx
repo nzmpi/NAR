@@ -5,6 +5,7 @@ import type { AuditEntry } from "../lib/types";
 import {
     ErrorText,
     Hint,
+    Icon,
     Input,
     Mono,
     Pill,
@@ -17,13 +18,16 @@ import {
 
 // Color only hints at the outcome; the action text stays the source of truth.
 const toneFor = (a: string): Tone =>
-    /reject|block|remove|disable|cancel/.test(a)
+    /reject|\bblock|remove|disable|cancel/.test(a)
         ? "bad"
-        : /paid|activat|sweep|deploy|unblock|enable/.test(a)
+        : /paid|activat|sweep|deploy|enable/.test(a)
           ? "good"
           : /settle/.test(a)
             ? "accent"
             : "muted";
+
+const adminOf = (r: AuditEntry) =>
+    r.adminUsername ? `@${r.adminUsername}` : `tg ${r.adminTelegramId}`;
 
 export function Audit() {
     const [search, setSearch] = useState("");
@@ -90,14 +94,17 @@ export function Audit() {
                             <th className={TH}>Admin</th>
                             <th className={TH}>Action</th>
                             <th className={TH}>Entity</th>
-                            <th className={TH}>Details</th>
+                            <th className={TH}>
+                                <span className="sr-only">Details</span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         {rows.map((r) => (
                             <tr
                                 key={r.id}
-                                className="border-t border-[var(--row)] align-top"
+                                onClick={() => setShown(r)}
+                                className="cursor-pointer border-t border-[var(--row)] align-top hover:bg-[var(--hover)]"
                             >
                                 <td
                                     className={`${TD} whitespace-nowrap text-[var(--soft)] tnum`}
@@ -105,7 +112,7 @@ export function Audit() {
                                     {new Date(r.createdAt).toLocaleString()}
                                 </td>
                                 <td className={`${TD} whitespace-nowrap`}>
-                                    tg {r.adminTelegramId}
+                                    {adminOf(r)}
                                 </td>
                                 <td className={TD}>
                                     <Pill tone={toneFor(r.action)}>
@@ -125,12 +132,13 @@ export function Audit() {
                                         </>
                                     )}
                                 </td>
-                                <td className={TD}>
+                                <td className={`${TD} text-right`}>
+                                    {/* Its click reaches the row. */}
                                     <button
-                                        onClick={() => setShown(r)}
-                                        className="cursor-pointer font-medium text-[var(--link)] hover:underline"
+                                        aria-label="View details"
+                                        className="cursor-pointer align-middle text-[var(--hint)]"
                                     >
-                                        View
+                                        <Icon d="M9 6l6 6-6 6" />
                                     </button>
                                 </td>
                             </tr>
@@ -166,6 +174,13 @@ function DetailsDialog({
         d && typeof d === "object" && !Array.isArray(d)
             ? Object.entries(d as Record<string, unknown>)
             : null;
+    const val = (v: unknown) =>
+        typeof v === "string" &&
+        /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(v) ? (
+            <Onchain value={v} chainId={chainOf(d)} />
+        ) : (
+            <Mono>{typeof v === "string" ? v : JSON.stringify(v)}</Mono>
+        );
     const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
         <div className="flex justify-between gap-4 border-b border-[var(--row)] py-2 last:border-b-0">
             <span className="shrink-0 text-[var(--hint)]">{k}</span>
@@ -198,30 +213,15 @@ function DetailsDialog({
                     ×
                 </button>
             </div>
-            <div className="px-5 py-3 text-sm tnum">
+            <div // "Copied" goes left here: on the right it would widen the dialog.
+                className="px-5 py-3 text-sm tnum [&_[role=status]]:right-[34px] [&_[role=status]]:left-auto"
+            >
                 <Row k="Time" v={new Date(r.createdAt).toLocaleString()} />
-                <Row k="Admin" v={`tg ${r.adminTelegramId}`} />
+                <Row k="Admin" v={adminOf(r)} />
                 <Row k="Entity" v={r.entityType} />
-                {r.entityId && (
-                    <Row k="Entity ID" v={<Mono>{r.entityId}</Mono>} />
-                )}
+                {r.entityId && <Row k="Entity ID" v={val(r.entityId)} />}
                 {flat?.map(([k, v]) => (
-                    <Row
-                        key={k}
-                        k={k}
-                        v={
-                            typeof v === "string" &&
-                            /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(v) ? (
-                                <Onchain value={v} chainId={chainOf(d)} />
-                            ) : (
-                                <Mono>
-                                    {typeof v === "string"
-                                        ? v
-                                        : JSON.stringify(v)}
-                                </Mono>
-                            )
-                        }
-                    />
+                    <Row key={k} k={k} v={val(v)} />
                 ))}
                 {!flat && d != null && (
                     <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-[var(--bg)] p-3 text-xs whitespace-pre-wrap break-all">

@@ -17,6 +17,7 @@ import {
     Segmented,
     TD,
     TH,
+    signedUsd,
     toneOf,
 } from "../components/ui";
 
@@ -28,6 +29,10 @@ const RANGES = [
     { id: "all", label: "All" },
 ] as const;
 type Range = (typeof RANGES)[number]["id"];
+
+// The sign shows on a loss only.
+const usd = (v: string) =>
+    BigInt(v) < 0n ? signedUsd(BigInt(v), fmtUsd) : `$${fmtUsd(v)}`;
 
 const Stat = ({
     label,
@@ -124,7 +129,7 @@ export function Overview({
                         <button
                             key={t.tab}
                             onClick={() => go(t.tab)}
-                            className="cursor-pointer underline-offset-2 hover:underline"
+                            className="cursor-pointer underline underline-offset-[3px]"
                         >
                             {t.text}
                         </button>
@@ -155,25 +160,17 @@ export function Overview({
                     </div>
                 </div>
                 <Stat
-                    label={`Participant yield · ${rangeLabel}`}
-                    value={
-                        perf.data
-                            ? `$${fmtUsd(perf.data.participantYieldUsd)}`
-                            : "–"
-                    }
+                    label={`Paid to users · ${rangeLabel}`}
+                    value={perf.data ? usd(perf.data.participantYieldUsd) : "–"}
                     stale={perf.isPlaceholderData}
                 />
                 <Stat
-                    label={`Manager excess · ${rangeLabel}`}
-                    value={
-                        perf.data
-                            ? `$${fmtUsd(perf.data.managerExcessUsd)}`
-                            : "–"
-                    }
+                    label={`Kept by manager · ${rangeLabel}`}
+                    value={perf.data ? usd(perf.data.managerExcessUsd) : "–"}
                     stale={perf.isPlaceholderData}
                 />
                 <Stat
-                    label={`Delta · ${rangeLabel}`}
+                    label={`Net result · ${rangeLabel}`}
                     value={
                         perf.data
                             ? `${delta < 0n ? "−" : delta > 0n ? "+" : ""}$${fmtUsd(delta < 0n ? -delta : delta)}`
@@ -189,7 +186,7 @@ export function Overview({
                 title="Pools"
                 right={
                     <span className="text-[13px] text-[var(--hint)]">
-                        Return and realized APY over {rangeLabel}
+                        Return and actual APY over {rangeLabel}
                     </span>
                 }
             >
@@ -198,14 +195,14 @@ export function Overview({
                         <thead>
                             <tr>
                                 <th className={TH}>Pool</th>
-                                <th className={`${TH} text-right`}>NAV</th>
+                                <th className={`${TH} text-right`}>Value</th>
                                 <th className={`${TH} w-[22%]`}>Share</th>
                                 <th className={`${TH} text-right`}>
                                     Target APY
                                 </th>
                                 <th className={`${TH} text-right`}>Return</th>
                                 <th className={`${TH} text-right`}>
-                                    Realized APY
+                                    Actual APY
                                 </th>
                             </tr>
                         </thead>

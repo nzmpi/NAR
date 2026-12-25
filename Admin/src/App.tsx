@@ -8,7 +8,7 @@ import type {
     AdminTransfer,
     AdminWithdrawal,
 } from "./lib/types";
-import { ErrorBoundary, Hint, PAGE } from "./components/ui";
+import { Button, ErrorBoundary, Hint, PAGE } from "./components/ui";
 import { Overview } from "./screens/Overview";
 import { Settlement } from "./screens/Settlement";
 import { Withdrawals } from "./screens/Withdrawals";
@@ -114,7 +114,7 @@ export function useCounts() {
 }
 
 const tabFromHash = (): Tab => {
-    const h = location.hash.slice(1);
+    const h = location.hash.slice(1).split("?")[0];
     return h in ICON ? (h as Tab) : "overview";
 };
 
@@ -184,12 +184,17 @@ export default function App() {
                             Sign in with Telegram
                         </a>
                     ) : (
-                        <p
-                            role="alert"
-                            className="w-full rounded-xl bg-[var(--bad-soft)] px-3 py-2.5 font-medium text-[var(--bad)]"
-                        >
-                            Cannot reach the API.
-                        </p>
+                        <>
+                            <p
+                                role="alert"
+                                className="w-full rounded-xl bg-[var(--bad-soft)] px-3 py-2.5 font-medium text-[var(--bad)]"
+                            >
+                                Cannot reach the API.
+                            </p>
+                            <Button onClick={() => me.refetch()}>
+                                Try again
+                            </Button>
+                        </>
                     )}
                 </main>
             </div>

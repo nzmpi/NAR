@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import type { SupportMessage, SupportThread } from "../lib/types";
-import { Button, Card, ErrorText, Hint } from "../components/ui";
+import { Button, Card, ErrorText, Hint, UserLink } from "../components/ui";
 
 // Server limit for a reply; the bot adds a header and footer around it.
 const MAX = 3900;
@@ -80,6 +80,8 @@ function Thread({ t }: { t: SupportThread }) {
         },
     });
 
+    const canSend = !!text.trim() && !reply.isPending;
+
     // Clears Unanswered without a reply; the next user message sets it again.
     const done = useAction({
         mutationFn: (_: void, key) =>
@@ -93,9 +95,9 @@ function Thread({ t }: { t: SupportThread }) {
     });
 
     return (
-        <Card className="space-y-3 !p-4">
+        <Card className="sticky top-4 max-h-[calc(100vh-2rem)] space-y-3 overflow-y-auto !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{who(t)}</span>
+                <UserLink id={t.userId}>{who(t)}</UserLink>
                 {t.unanswered && (
                     <Button
                         variant="ghost"
@@ -134,14 +136,19 @@ function Thread({ t }: { t: SupportThread }) {
                     setText(e.target.value);
                     reply.rekey();
                 }}
+                onKeyDown={(e) => {
+                    if (
+                        e.key === "Enter" &&
+                        (e.ctrlKey || e.metaKey) &&
+                        canSend
+                    )
+                        reply.mutate();
+                }}
                 className="w-full rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
             />
             <div className="flex items-center justify-between gap-3">
                 <Hint>The user gets the reply in Telegram.</Hint>
-                <Button
-                    disabled={!text.trim() || reply.isPending}
-                    onClick={() => reply.mutate()}
-                >
+                <Button disabled={!canSend} onClick={() => reply.mutate()}>
                     Send reply
                 </Button>
             </div>

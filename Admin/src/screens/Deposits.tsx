@@ -2,13 +2,15 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import { downloadJson } from "../lib/download";
-import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
+import { useHashTab } from "../lib/hash";
+import { fmtUsd, formatExact, formatUnits, parseUnits } from "../lib/money";
 import type { AdminDeposit, AdminPools, SweepBatch } from "../lib/types";
 import {
     Badge,
     Button,
     Card,
     ErrorText,
+    FindUser,
     Hint,
     InTransit,
     Input,
@@ -17,6 +19,11 @@ import {
     Onchain,
     PAGE,
     ShowMore,
+    TotalField,
+    UserLink,
+    checkTotal,
+    matchesUser,
+    useCopy,
 } from "../components/ui";
 
 export const NEEDS_ACTION = ["transfer_detected", "ready_to_activate"];
@@ -28,6 +35,8 @@ const GROUPS = {
     all: [],
 } as const;
 type Group = keyof typeof GROUPS;
+const TABS = Object.keys(GROUPS) as Group[];
+const tabName = (g: Group) => g[0].toUpperCase() + g.slice(1);
 const HASH = /^0x[a-fA-F0-9]{64}$/;
 const ADDR = /^0x[a-fA-F0-9]{40}$/;
 
@@ -47,7 +56,8 @@ const lsSet = (k: string, v: string) => {
 };
 
 export function Deposits() {
-    const [group, setGroup] = useState<Group>("needs action");
+    const [group, setGroup] = useHashTab(TABS);
+    const [search, setSearch] = useState("");
     const [limit, setLimit] = useState(PAGE);
     const q = useQuery({
         queryKey: ["admin-deposits", limit],
@@ -63,7 +73,7 @@ export function Deposits() {
     const inGroup = (d: AdminDeposit, g: Group) =>
         g === "all" ||
         (GROUPS[g] as readonly string[]).includes(d.intent.status);
-    const rows = all.filter((d) => inGroup(d, group));
+    const rows = all.filter((d) => inGroup(d, group) && matchesUser(search, d));
 
     return (
         <div className="space-y-4">
@@ -78,20 +88,31 @@ export function Deposits() {
                     label="Deposit status"
                     value={group}
                     onChange={setGroup}
-                    options={(Object.keys(GROUPS) as Group[]).map((g) => ({
+                    options={TABS.map((g) => ({
                         id: g,
-                        label: g[0].toUpperCase() + g.slice(1),
+                        label: tabName(g),
                         count:
                             g === "all"
                                 ? undefined
                                 : all.filter((d) => inGroup(d, g)).length,
                     }))}
                 />
-                <CheckVaults />
+                <div className="flex items-start gap-2">
+                    <FindUser value={search} onChange={setSearch} />
+                    <CheckVaults />
+                </div>
             </div>
             {q.isLoading && <Hint>Loading…</Hint>}
             <ErrorText error={q.error} />
-            {!q.isLoading && rows.length === 0 && <Hint>Nothing here.</Hint>}
+            {!q.isLoading && rows.length === 0 && (
+                <Hint>
+                    {!search.trim()
+                        ? "Nothing here."
+                        : group === "all"
+                          ? "No deposits for this user."
+                          : `No deposits for this user in "${tabName(group)}".`}
+                </Hint>
+            )}
             <div className="space-y-3">
                 {rows.map((d) => (
                     <DepositRow key={d.intent.id} d={d} pools={pools.data} />
@@ -173,7 +194,7 @@ function DepositRow({ d, pools }: { d: AdminDeposit; pools?: AdminPools }) {
         <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <div className="font-semibold">{who}</div>
+                    <UserLink id={i.userId}>{who}</UserLink>
                     <div className="text-xs text-[var(--hint)]">
                         {new Date(i.createdAt).toLocaleString()}
                     </div>
@@ -270,7 +291,12 @@ function DepositRow({ d, pools }: { d: AdminDeposit; pools?: AdminPools }) {
             {panel === "batch" && <BatchPanel d={d} />}
             {panel === "sweep" && <SweepPanel d={d} onDone={refresh} />}
             {panel === "activate" && (
-                <ActivatePanel d={d} pools={pools} onDone={refresh} />
+                <ActivatePanel
+                    d={d}
+                    pools={pools}
+                    onDone={refresh}
+                    onCancel={() => setPanel("")}
+                />
             )}
             {panel === "reject" && <RejectPanel d={d} onDone={refresh} />}
         </Card>
@@ -318,6 +344,7 @@ function Steps({ status }: { status: string }) {
 function BatchPanel({ d }: { d: AdminDeposit }) {
     const [to, setTo] = useState(lsGet("nar.treasury"));
     const [native, setNative] = useState(false);
+    const [copied, copy] = useCopy();
     const build = useMutation({
         mutationFn: () =>
             api<SweepBatch>(
@@ -339,11 +366,6 @@ function BatchPanel({ d }: { d: AdminDeposit }) {
         downloadJson(`sweep-${d.vaultAddress.slice(0, 8)}.json`, b!.safeBatch);
     return (
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-            <Hint>
-                Builds a Safe Transaction Builder batch that sweeps the vault's
-                full {d.symbol} balance to your treasury address. An undeployed
-                vault is deployed in the same batch.
-            </Hint>
             <label className="block text-sm">
                 Destination (treasury) address
                 <Input
@@ -376,7 +398,7 @@ function BatchPanel({ d }: { d: AdminDeposit }) {
                     </div>
                     {b.tokens.map((t, k) => (
                         <div key={t}>
-                            Token <Onchain value={t} chainId={b.chainId} />:{" "}
+                            Token <Onchain value={t} chainId={b.chainId} />{" "}
                             <b className="tnum">
                                 {formatUnits(b.amounts[k], d.decimals, 6)}
                             </b>{" "}
@@ -388,23 +410,19 @@ function BatchPanel({ d }: { d: AdminDeposit }) {
                             <li key={k}>{t.description}</li>
                         ))}
                     </ul>
-                    <Warn>
-                        Signers: verify the destination and amounts in the Safe
-                        UI before executing.
-                    </Warn>
                     <div className="flex gap-2">
                         <Button onClick={download}>Download JSON</Button>
                         <Button
                             variant="ghost"
-                            onClick={() => navigator.clipboard?.writeText(json)}
+                            className="w-28"
+                            onClick={() => copy(json)}
                         >
-                            Copy JSON
+                            {copied || "Copy JSON"}
                         </Button>
+                        <span role="status" className="sr-only">
+                            {copied}
+                        </span>
                     </div>
-                    <Hint>
-                        After the Safe transaction executes, use "2. Record
-                        sweep" with its transaction hash.
-                    </Hint>
                 </div>
             )}
         </div>
@@ -429,25 +447,33 @@ function SweepPanel({ d, onDone }: { d: AdminDeposit; onDone: () => void }) {
     });
     return (
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-            <Hint>
-                The server re-checks the transfer and the sweep transaction
-                onchain. Leave the amount empty to use the detected amount.
-            </Hint>
-            <Input
-                placeholder="Sweep tx hash 0x…"
-                value={hash}
-                onChange={(e) => setHash(e.target.value)}
-                className="font-mono"
-            />
-            <Input
-                placeholder={`Confirmed amount in ${d.symbol} (optional)`}
-                inputMode="decimal"
-                value={amt}
-                onChange={(e) => setAmt(e.target.value)}
-                className="tnum"
-            />
+            <label className="block text-sm">
+                Sweep tx hash
+                <Input
+                    placeholder="0x…"
+                    value={hash}
+                    onChange={(e) => setHash(e.target.value)}
+                    className="mt-1 font-mono"
+                />
+            </label>
+            <label className="block text-sm">
+                Confirmed amount in {d.symbol}
+                <Input
+                    placeholder={
+                        d.intent.confirmedAmount
+                            ? `${formatExact(d.intent.confirmedAmount, d.decimals)} if empty`
+                            : "Optional"
+                    }
+                    inputMode="decimal"
+                    value={amt}
+                    onChange={(e) => setAmt(e.target.value)}
+                    className="mt-1 tnum"
+                />
+            </label>
             {amt && parsed === null && (
-                <p className="text-sm text-[var(--bad)]">Invalid amount.</p>
+                <p role="alert" className="text-sm text-[var(--bad)]">
+                    Invalid amount.
+                </p>
             )}
             <ErrorText error={go.error} />
             <Button
@@ -466,16 +492,16 @@ function ActivatePanel({
     d,
     pools,
     onDone,
+    onCancel,
 }: {
     d: AdminDeposit;
     pools?: AdminPools;
     onDone: () => void;
+    onCancel: () => void;
 }) {
     const nav = pools?.totalAssetsUsd;
-    const [total, setTotal] = useState(
-        nav ? formatUnits(nav, 6, 6).replaceAll(",", "") : "",
-    );
-    const t6 = parseUnits(total, 6);
+    const [total, setTotal] = useState(nav ? formatExact(nav, 6) : "");
+    const { value: t6, big } = checkTotal(total, pools);
     const go = useAction({
         mutationFn: (_, key) =>
             api(`/admin/deposits/${d.intent.id}/activate`, {
@@ -487,28 +513,43 @@ function ActivatePanel({
     });
     return (
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-            <Hint>
-                Enter the current total USD value of all managed funds{" "}
-                <b>before</b> this deposit. A settlement runs first, then the
-                deposit starts earning. The user is notified.
-            </Hint>
-            <label className="block text-sm">
-                Total managed funds, excluding this deposit (USD)
-                <Input
-                    inputMode="decimal"
-                    value={total}
-                    onChange={(e) => setTotal(e.target.value)}
-                    className="mt-1 tnum"
-                />
-            </label>
+            <TotalField
+                label="Total managed funds, excluding this deposit (USD)"
+                total={total}
+                onChange={setTotal}
+                pools={pools}
+            />
+            {big && (
+                <div role="alert">
+                    <Warn>
+                        Over 10% change. Check the number, then run a settlement
+                        before activating.
+                    </Warn>
+                </div>
+            )}
             <InTransit pools={pools} />
             <ErrorText error={go.error} />
-            <Button
-                disabled={t6 === null || go.isPending}
-                onClick={() => go.mutate()}
-            >
-                {go.isPending ? "Activating…" : "Activate deposit"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+                {big && (
+                    <Button
+                        onClick={() => {
+                            location.hash = `settlement?total=${formatExact(t6!, 6)}`;
+                        }}
+                    >
+                        Run settlement at ${fmtUsd(t6!)}
+                    </Button>
+                )}
+                <Button
+                    variant={big ? "ghost" : "primary"}
+                    disabled={t6 === null || big || go.isPending}
+                    onClick={() => go.mutate()}
+                >
+                    {go.isPending ? "Activating…" : "Activate deposit"}
+                </Button>
+                <Button variant="ghost" onClick={onCancel}>
+                    Cancel
+                </Button>
+            </div>
         </div>
     );
 }
@@ -526,12 +567,15 @@ function RejectPanel({ d, onDone }: { d: AdminDeposit; onDone: () => void }) {
     });
     return (
         <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-            <Input
-                placeholder="Reason"
-                value={reason}
-                maxLength={500}
-                onChange={(e) => setReason(e.target.value)}
-            />
+            <label className="block text-sm">
+                Reason
+                <Input
+                    value={reason}
+                    maxLength={500}
+                    onChange={(e) => setReason(e.target.value)}
+                    className="mt-1"
+                />
+            </label>
             <ErrorText error={go.error} />
             <Button
                 variant="danger"

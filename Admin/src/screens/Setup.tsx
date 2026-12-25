@@ -5,6 +5,7 @@ import type { AdminAsset, AdminChain } from "../lib/types";
 import {
     Badge,
     Button,
+    Confirm,
     ErrorText,
     Field,
     Hint,
@@ -166,6 +167,7 @@ function AddChain({ onDone }: { onDone: () => void }) {
 }
 
 function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
+    const [asking, setAsking] = useState(false);
     const go = useAction({
         mutationFn: (_, key) =>
             api(`/admin/assets/${a.id}/active`, {
@@ -173,7 +175,10 @@ function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
                 key,
                 body: { isActive: !a.isActive },
             }),
-        onSuccess: onDone,
+        onSuccess: () => {
+            setAsking(false);
+            onDone();
+        },
     });
     return (
         <tr className="border-t border-[var(--row)] align-top">
@@ -181,7 +186,7 @@ function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
                 <div className="font-semibold">{a.symbol}</div>
                 <div className="text-xs text-[var(--hint)]">{a.chainName}</div>
             </td>
-            <td className={`${TD} text-[var(--soft)]`}>
+            <td className={`${TD} whitespace-nowrap text-[var(--soft)]`}>
                 <Onchain value={a.tokenAddress} chainId={a.chainId} short />
             </td>
             <td className={`${TD} text-right tnum`}>{a.decimals}</td>
@@ -189,14 +194,26 @@ function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
                 <Badge status={a.isActive ? "active" : "inactive"} />
             </td>
             <td className={`${TD} text-right`}>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={go.isPending}
-                    onClick={() => go.mutate()}
-                >
-                    {a.isActive ? "Disable" : "Enable"}
-                </Button>
+                {asking && a.isActive ? (
+                    <Confirm
+                        question={`Users can no longer deposit or withdraw with ${a.symbol} on ${a.chainName}, and new transfers of it are not detected.`}
+                        action="Disable"
+                        pending={go.isPending}
+                        onConfirm={() => go.mutate()}
+                        onCancel={() => setAsking(false)}
+                    />
+                ) : (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={go.isPending}
+                        onClick={() =>
+                            a.isActive ? setAsking(true) : go.mutate()
+                        }
+                    >
+                        {a.isActive ? "Disable" : "Enable"}
+                    </Button>
+                )}
                 <ErrorText error={go.error} />
             </td>
         </tr>

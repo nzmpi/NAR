@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHashTab } from "../lib/hash";
 import { api, useAction } from "../lib/api";
 import type { AccessRequest } from "../lib/types";
 import {
     Badge,
     Button,
     Card,
+    Confirm,
     ErrorText,
     Hint,
     PAGE,
@@ -18,7 +20,7 @@ const FILTERS = ["pending", "approved", "rejected", "all"] as const;
 // People not on the allowlist ask for access from the bot or the Mini App.
 // Approve adds them to the allowlist; they get a bot message either way.
 export function Access() {
-    const [filter, setFilter] = useState<(typeof FILTERS)[number]>("pending");
+    const [filter, setFilter] = useHashTab(FILTERS);
     const [limit, setLimit] = useState(PAGE);
     const q = useQuery({
         queryKey: ["admin-access", filter, limit],
@@ -65,6 +67,7 @@ export function Access() {
 
 function Row({ r }: { r: AccessRequest }) {
     const qc = useQueryClient();
+    const [asking, setAsking] = useState(false);
     const decide = useAction({
         mutationFn: (action: "approve" | "reject", key) =>
             api(`/admin/access-requests/${r.telegramId}/${action}`, {
@@ -94,7 +97,16 @@ function Row({ r }: { r: AccessRequest }) {
                 </div>
                 <Badge status={r.status} />
             </div>
-            {r.status === "pending" && (
+            {r.status === "pending" && asking && (
+                <Confirm
+                    question="They can ask again in 30 days."
+                    action="Reject"
+                    pending={decide.isPending}
+                    onConfirm={() => decide.mutate("reject")}
+                    onCancel={() => setAsking(false)}
+                />
+            )}
+            {r.status === "pending" && !asking && (
                 <div className="flex gap-2">
                     <Button
                         disabled={decide.isPending}
@@ -105,7 +117,7 @@ function Row({ r }: { r: AccessRequest }) {
                     <Button
                         variant="danger"
                         disabled={decide.isPending}
-                        onClick={() => decide.mutate("reject")}
+                        onClick={() => setAsking(true)}
                     >
                         Reject
                     </Button>

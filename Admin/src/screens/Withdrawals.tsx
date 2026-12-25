@@ -1,59 +1,151 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
-import { fmtUsd, formatExact, formatUnits, parseUnits } from "../lib/money";
-import type { AdminPools, AdminWithdrawal } from "../lib/types";
+import { useHashTab } from "../lib/hash";
+import { fmtUsd, formatExact } from "../lib/money";
+import type { AdminChain, AdminPools, AdminWithdrawal } from "../lib/types";
 import {
     Badge,
     Button,
     Card,
+    CopyButton,
     ErrorText,
+    Field,
+    FindUser,
     Hint,
+    Icon,
     InTransit,
     Input,
     PAGE,
     Segmented,
     ShowMore,
     Onchain,
+    TotalField,
+    UserLink,
+    checkTotal,
+    matchesUser,
 } from "../components/ui";
 
 const FILTERS = ["pending", "paid", "rejected", "cancelled", "all"] as const;
+const COUNTED = ["pending", "paid", "rejected", "cancelled"] as const;
+type Filter = (typeof FILTERS)[number];
+
+const listQuery = (filter: Filter, limit: number) => ({
+    queryKey: ["admin-withdrawals", filter, limit],
+    queryFn: () =>
+        api<AdminWithdrawal[]>(
+            `/admin/withdrawals?limit=${limit}${filter === "all" ? "" : `&status=${filter}`}`,
+        ),
+    refetchInterval: 30_000,
+});
+
+// What a pending withdrawal needs next.
+const GROUPS: [string, (w: AdminWithdrawal["withdrawal"]) => boolean][] = [
+    ["Ready to pay", (w) => !!w.lockedAt && !w.awaitingUserAt],
+    ["Lock before paying", (w) => !w.lockedAt],
+    ["Waiting for the user", (w) => !!w.lockedAt && !!w.awaitingUserAt],
+];
 
 export function Withdrawals() {
-    const [filter, setFilter] = useState<(typeof FILTERS)[number]>("pending");
+    const [filter, setFilter] = useHashTab(FILTERS);
     const [limit, setLimit] = useState(PAGE);
-    const q = useQuery({
-        queryKey: ["admin-withdrawals", filter, limit],
-        queryFn: () =>
-            api<AdminWithdrawal[]>(
-                `/admin/withdrawals?limit=${limit}${filter === "all" ? "" : `&status=${filter}`}`,
-            ),
-        refetchInterval: 30_000,
+    const [search, setSearch] = useState("");
+    const q = useQuery(listQuery(filter, limit));
+    const counts = useQueries({
+        queries: COUNTED.map((f) => listQuery(f, PAGE)),
     });
     const pools = useQuery({
         queryKey: ["admin-pools"],
         queryFn: () => api<AdminPools>("/admin/pools"),
     });
+    const chains = useQuery({
+        queryKey: ["admin-chains"],
+        queryFn: () => api<AdminChain[]>("/admin/chains"),
+    });
+
+    const countOf = (f: Filter) => {
+        const c = counts[COUNTED.findIndex((x) => x === f)];
+        if (!c?.data || c.error) return undefined;
+        return c.data.length >= PAGE ? `${PAGE}+` : c.data.length;
+    };
+    const rows = q.data?.filter((r) => matchesUser(search, r));
+    const row = (r: AdminWithdrawal) => (
+        <Row
+            key={r.withdrawal.id}
+            r={r}
+            pools={pools.data}
+            chain={
+                chains.data?.find((c) => c.chainId === r.chainId)?.name ??
+                `chain ${r.chainId}`
+            }
+            badge={filter !== "pending"}
+        />
+    );
 
     return (
         <div className="space-y-4">
-            <Segmented
-                label="Withdrawal status"
-                value={filter}
-                onChange={setFilter}
-                options={FILTERS.map((f) => ({
-                    id: f,
-                    label: f[0].toUpperCase() + f.slice(1),
-                }))}
-            />
-            {q.isLoading && <Hint>Loading…</Hint>}
-            <ErrorText error={q.error} />
-            {q.data?.length === 0 && <Hint>Nothing here.</Hint>}
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] items-start gap-3">
-                {q.data?.map((r) => (
-                    <Row key={r.withdrawal.id} r={r} pools={pools.data} />
-                ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Segmented
+                    label="Withdrawal status"
+                    value={filter}
+                    onChange={setFilter}
+                    options={FILTERS.map((f) => ({
+                        id: f,
+                        label: f[0].toUpperCase() + f.slice(1),
+                        count: countOf(f),
+                    }))}
+                />
+                <FindUser value={search} onChange={setSearch} />
             </div>
+            {q.isLoading && (
+                <div
+                    role="status"
+                    aria-label="Loading withdrawals"
+                    className="space-y-4"
+                >
+                    {[0, 1, 2].map((k) => (
+                        <Card
+                            key={k}
+                            className="flex h-[124px] items-center justify-between !p-4"
+                        >
+                            <span className="h-4 w-40 rounded-full bg-[var(--track)]" />
+                            <span className="h-10 w-[200px] rounded-full bg-[var(--track)]" />
+                        </Card>
+                    ))}
+                </div>
+            )}
+            {q.error && (
+                <div className="flex items-center gap-3">
+                    <p role="alert" className="text-sm text-[var(--bad)]">
+                        Withdrawals did not load.
+                    </p>
+                    <Button
+                        variant="ghost"
+                        disabled={q.isFetching}
+                        onClick={() => q.refetch()}
+                    >
+                        Try again
+                    </Button>
+                </div>
+            )}
+            {rows?.length === 0 && (
+                <Hint>
+                    No {filter === "all" ? "" : `${filter} `}withdrawals
+                    {search.trim() ? " for this user" : ""}.
+                </Hint>
+            )}
+            {filter === "pending"
+                ? GROUPS.map(([title, has]) => {
+                      const items = rows?.filter((r) => has(r.withdrawal));
+                      return items?.length ? (
+                          <Group key={title} title={title} count={items.length}>
+                              {items.map(row)}
+                          </Group>
+                      ) : null;
+                  })
+                : !!rows?.length && (
+                      <div className="space-y-3">{rows.map(row)}</div>
+                  )}
             <ShowMore
                 count={q.data?.length ?? 0}
                 limit={limit}
@@ -63,7 +155,74 @@ export function Withdrawals() {
     );
 }
 
-function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
+function Group({
+    title,
+    count,
+    children,
+}: {
+    title: string;
+    count: number;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(true);
+    return (
+        <section>
+            <h2>
+                <button
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                    className="flex min-h-10 w-full cursor-pointer items-center gap-2 text-left font-semibold"
+                >
+                    <span
+                        className={`text-[var(--hint)] transition-transform ${open ? "" : "-rotate-90"}`}
+                    >
+                        <Icon d="M6 9l6 6 6-6" />
+                    </span>
+                    {title}
+                    <span className="rounded-full bg-[var(--warn-soft)] px-[7px] py-px text-xs font-semibold text-[var(--warn)] tnum">
+                        {count}
+                    </span>
+                </button>
+            </h2>
+            {/* Hidden, not removed: a half-typed tx hash survives a collapse. */}
+            <div hidden={!open} className="space-y-3 pt-3">
+                {children}
+            </div>
+        </section>
+    );
+}
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div>
+        <dt className="text-xs text-[var(--hint)]">{label}</dt>
+        <dd>{children}</dd>
+    </div>
+);
+// One line of the block an operator copies a payment from.
+const PayLine = ({
+    label,
+    children,
+}: {
+    label: string;
+    children: ReactNode;
+}) => (
+    <div className="flex min-h-11 items-center gap-4 border-t border-[var(--line)] py-2.5 first:border-t-0">
+        <dt className="w-16 text-[var(--hint)]">{label}</dt>
+        <dd className="min-w-0 flex-1">{children}</dd>
+    </div>
+);
+
+function Row({
+    r,
+    pools,
+    chain,
+    badge,
+}: {
+    r: AdminWithdrawal;
+    pools?: AdminPools;
+    chain: string;
+    badge: boolean;
+}) {
     const nav = pools?.totalAssetsUsd;
     const qc = useQueryClient();
     const w = r.withdrawal;
@@ -78,12 +237,7 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
         for (const k of ["admin-withdrawals", "admin-pools"])
             qc.invalidateQueries({ queryKey: [k] });
     };
-    const total6 = parseUnits(total, 6);
-    const prev = nav ? BigInt(nav) : 0n;
-    const move = total6 === null ? 0n : total6 - prev;
-    // Same 10% rule as the server's settlement check.
-    const big =
-        prev > 0n && (move < 0n ? -move : move) * 10_000n > prev * 1_000n;
+    const { value: total6, big } = checkTotal(total, pools);
     const pay = useAction({
         mutationFn: (_, key) =>
             api("/admin/withdrawals/" + w.id + "/paid", {
@@ -116,48 +270,78 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
     });
 
     const who = r.username ? `@${r.username}` : r.telegramId;
-    const payout =
-        r.decimals !== undefined
-            ? `${formatExact(w.payoutAmount, r.decimals)} ${r.symbol}`
-            : `${r.symbol} (see net USD)`;
+    // Exact: the server rejects a payment below the full amount.
+    const exact =
+        r.decimals !== undefined && formatExact(w.payoutAmount, r.decimals);
+    const payout = exact ? `${exact} ${r.symbol}` : `${r.symbol} (see net USD)`;
+    const pending = w.status === "pending";
 
     return (
         <Card className="space-y-3 !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <div className="font-semibold">{who}</div>
+                    <UserLink id={w.userId}>{who}</UserLink>
                     <div className="text-xs text-[var(--hint)]">
                         {new Date(w.createdAt).toLocaleString()}
                     </div>
                 </div>
-                <Badge status={w.status} />
+                <div className="flex min-h-10 items-center gap-2">
+                    {badge && <Badge status={w.status} />}
+                    {pending && !w.lockedAt && mode !== "lock" && (
+                        <Button
+                            variant="ghost"
+                            onClick={() => {
+                                // Prefill from the total now, not from when the card first rendered (#69).
+                                setTotal(nav ? formatExact(nav, 6) : "");
+                                setChecked(false);
+                                setMode("lock");
+                            }}
+                        >
+                            Lock for payout…
+                        </Button>
+                    )}
+                    {pending &&
+                        w.lockedAt &&
+                        !w.awaitingUserAt &&
+                        mode !== "pay" && (
+                            <Button onClick={() => setMode("pay")}>
+                                Mark paid…
+                            </Button>
+                        )}
+                    {pending && mode !== "reject" && (
+                        <Button
+                            variant="danger"
+                            onClick={() => setMode("reject")}
+                        >
+                            Reject…
+                        </Button>
+                    )}
+                </div>
             </div>
-            <dl className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-3 gap-y-2 text-sm tnum">
-                <div>
-                    <dt className="text-xs text-[var(--hint)]">Gross</dt>
-                    <dd>${fmtUsd(w.grossAmountUsd)}</dd>
-                </div>
-                <div>
-                    <dt className="text-xs text-[var(--hint)]">Early fee</dt>
-                    <dd>${fmtUsd(w.earlyFeeUsd)}</dd>
-                </div>
-                <div>
-                    <dt className="text-xs text-[var(--hint)]">
-                        {w.lockedAt ? "Net (fixed)" : "Net (quoted)"}
-                    </dt>
-                    <dd className="font-semibold">${fmtUsd(w.netPayoutUsd)}</dd>
-                </div>
-                <div>
-                    <dt className="text-xs text-[var(--hint)]">Send</dt>
-                    <dd>{payout}</dd>
-                </div>
+            <dl className="flex flex-wrap gap-x-10 gap-y-2 text-sm tnum">
+                {pending && w.awaitingUserAt && w.requestedNetUsd && (
+                    <Fact label="Asked for">
+                        {fmtUsd(w.requestedNetUsd)} {r.symbol}
+                    </Fact>
+                )}
+                <Fact label="Gross">${fmtUsd(w.grossAmountUsd)}</Fact>
+                <Fact label="Early fee">${fmtUsd(w.earlyFeeUsd)}</Fact>
+                <Fact label={w.lockedAt ? "Net (fixed)" : "Net (quoted)"}>
+                    <b className="font-semibold">${fmtUsd(w.netPayoutUsd)}</b>
+                </Fact>
+                {/* The pay panel shows these two. */}
+                {mode !== "pay" && (
+                    <>
+                        <Fact label="Send">{payout}</Fact>
+                        <Fact label={`To (${chain})`}>
+                            <Onchain
+                                value={w.destinationAddress}
+                                chainId={r.chainId}
+                            />
+                        </Fact>
+                    </>
+                )}
             </dl>
-            <div className="text-sm">
-                <div className="text-xs text-[var(--hint)]">
-                    To (chain {r.chainId})
-                </div>
-                <Onchain value={w.destinationAddress} chainId={r.chainId} />
-            </div>
             {w.txHash && (
                 <div className="text-sm">
                     <span className="text-[var(--hint)]">Tx: </span>
@@ -170,74 +354,17 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
                 </div>
             )}
 
-            {w.status === "pending" && w.awaitingUserAt && (
-                <Hint>
-                    Prices fell and the user's balance could not cover the gap,
-                    so the payout above is more than 1% below what they asked.
-                    Waiting for the user to accept or cancel; Mark paid stays
-                    blocked until then.
-                </Hint>
-            )}
-            {w.status === "pending" && w.lockedAt && !w.awaitingUserAt && (
-                <Hint>
-                    Locked: the amounts are fixed and the user can no longer
-                    cancel. Send exactly the amount above, then mark it paid.
-                </Hint>
-            )}
-            {w.status === "pending" && mode === "" && (
-                <div className="flex flex-wrap gap-2">
-                    {!w.lockedAt ? (
-                        <Button
-                            onClick={() => {
-                                // Prefill from the total now, not from when the card first rendered (#69).
-                                setTotal(
-                                    nav
-                                        ? formatUnits(nav, 6, 6).replaceAll(
-                                              ",",
-                                              "",
-                                          )
-                                        : "",
-                                );
-                                setChecked(false);
-                                setMode("lock");
-                            }}
-                        >
-                            Lock for payout…
-                        </Button>
-                    ) : (
-                        !w.awaitingUserAt && (
-                            <Button onClick={() => setMode("pay")}>
-                                Mark paid…
-                            </Button>
-                        )
-                    )}
-                    <Button variant="danger" onClick={() => setMode("reject")}>
-                        Reject…
-                    </Button>
-                </div>
-            )}
             {mode === "lock" && (
                 <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-                    <Hint>
-                        Locking settles the fund at this total, then fixes the
-                        amount to send. If prices fell, more of the user's
-                        balance is used to pay the full amount; if the payout
-                        still comes out more than 1% short, the user must accept
-                        it first.
-                    </Hint>
-                    <label className="block text-sm">
-                        Total managed funds now (USD), counting this payout as
-                        still managed
-                        <Input
-                            inputMode="decimal"
-                            value={total}
-                            onChange={(e) => {
-                                setTotal(e.target.value);
-                                setChecked(false);
-                            }}
-                            className="tnum mt-1"
-                        />
-                    </label>
+                    <TotalField
+                        label="Total managed funds, including this payout (USD)"
+                        total={total}
+                        onChange={(v) => {
+                            setTotal(v);
+                            setChecked(false);
+                        }}
+                        pools={pools}
+                    />
                     <InTransit pools={pools} />
                     {big && (
                         <label className="flex items-center gap-2.5 rounded-xl bg-[var(--warn-soft)] px-3.5 py-3 text-sm font-medium text-[var(--warn)]">
@@ -251,6 +378,10 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
                             number.
                         </label>
                     )}
+                    <Hint>
+                        Locking settles the fund and fixes the payout. The user
+                        can no longer cancel.
+                    </Hint>
                     <ErrorText error={lock.error} />
                     <div className="flex gap-2">
                         <Button
@@ -271,17 +402,34 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
                 </div>
             )}
             {mode === "pay" && (
-                <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-                    <Hint>
-                        Send exactly {payout} first, then enter the transaction
-                        hash. The amounts were fixed at lock and do not change.
-                    </Hint>
-                    <Input
-                        placeholder="Payment tx hash 0x…"
-                        value={hash}
-                        onChange={(e) => setHash(e.target.value)}
-                        className="font-mono"
-                    />
+                <div className="space-y-3">
+                    <dl className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4 text-sm">
+                        <PayLine label="Send">
+                            <span className="display text-xl font-semibold tnum">
+                                {payout}
+                            </span>
+                            {exact && (
+                                <CopyButton value={exact} label="Copy amount" />
+                            )}
+                        </PayLine>
+                        <PayLine label="Chain">
+                            <b className="font-semibold">{chain}</b>
+                        </PayLine>
+                        <PayLine label="To">
+                            <Onchain
+                                value={w.destinationAddress}
+                                chainId={r.chainId}
+                            />
+                        </PayLine>
+                    </dl>
+                    <Field label="Payment tx hash">
+                        <Input
+                            placeholder="0x…"
+                            value={hash}
+                            onChange={(e) => setHash(e.target.value)}
+                            className="font-mono"
+                        />
+                    </Field>
                     <ErrorText error={pay.error} />
                     <div className="flex gap-2">
                         <Button
@@ -301,12 +449,13 @@ function Row({ r, pools }: { r: AdminWithdrawal; pools?: AdminPools }) {
             )}
             {mode === "reject" && (
                 <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
-                    <Input
-                        placeholder="Reason shown to the user"
-                        value={reason}
-                        maxLength={500}
-                        onChange={(e) => setReason(e.target.value)}
-                    />
+                    <Field label="Reason shown to the user">
+                        <Input
+                            value={reason}
+                            maxLength={500}
+                            onChange={(e) => setReason(e.target.value)}
+                        />
+                    </Field>
                     <ErrorText error={reject.error} />
                     <div className="flex gap-2">
                         <Button

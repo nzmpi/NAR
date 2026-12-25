@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
+import { useHashParam } from "../lib/hash";
 import { fmtUsd, parseUnits } from "../lib/money";
 import type { Tab } from "../App";
 import type {
@@ -38,7 +39,10 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
         queryKey: ["admin-pools"],
         queryFn: () => api<AdminPools>("/admin/pools"),
     });
-    const [value, setValue] = useState("");
+    const [preset, setPreset] = useHashParam("total");
+    const [value, setValue] = useState(
+        preset && parseUnits(preset, 6) !== null ? preset : "",
+    );
     const [note, setNote] = useState("");
     const [checked, setChecked] = useState(false);
     const [confirm, setConfirm] = useState(false);
@@ -87,6 +91,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
             }),
         onSuccess: () => {
             setValue("");
+            setPreset(null);
             setNote("");
             setChecked(false);
             setConfirm(false);
@@ -145,6 +150,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                                 setValue(e.target.value);
                                 setConfirm(false);
                                 setChecked(false);
+                                if (run.data) run.reset();
                             }}
                             placeholder="e.g. 12500.00"
                             className="display min-w-0 flex-1 bg-transparent pl-1.5 text-[26px] font-semibold outline-none tnum"
@@ -306,6 +312,31 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                         </>
                     )}
                 </div>
+                {run.data && (
+                    <div
+                        role="status"
+                        className="flex flex-wrap gap-x-6 gap-y-1 rounded-xl bg-[var(--good-soft)] px-3.5 py-3 text-sm"
+                    >
+                        <span className="font-semibold text-[var(--good)]">
+                            Settlement recorded
+                        </span>
+                        <span>
+                            Result{" "}
+                            <b className="tnum">
+                                {signedUsd(BigInt(run.data.pnlUsd), fmtUsd)}
+                            </b>
+                        </span>
+                        {run.data.convertedLots.length > 0 && (
+                            <span>
+                                {run.data.convertedLots.length} matured position
+                                {run.data.convertedLots.length === 1
+                                    ? ""
+                                    : "s"}{" "}
+                                moved to Liquid
+                            </span>
+                        )}
+                    </div>
+                )}
             </Card>
             <aside className="flex min-w-0 flex-[2_1_300px] flex-col gap-3">
                 {prev && (
@@ -338,21 +369,6 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                         >
                             See history →
                         </button>
-                    </Card>
-                )}
-                {run.data && (
-                    <Card>
-                        <div className="text-sm">
-                            Recorded. P&L{" "}
-                            <b className="tnum">${fmtUsd(run.data.pnlUsd)}</b>
-                            {run.data.convertedLots.length > 0 && (
-                                <>
-                                    {" "}
-                                    · {run.data.convertedLots.length} matured
-                                    position(s) moved to liquid
-                                </>
-                            )}
-                        </div>
                     </Card>
                 )}
             </aside>
@@ -495,7 +511,8 @@ function AddBonus({
                             .filter((l) => !taken.includes(l.lotId))
                             .map((l) => (
                                 <option key={l.lotId} value={l.lotId}>
-                                    {l.pool} · ${fmtUsd(l.valueUsd)}
+                                    {POOL_NAME[l.pool] ?? l.pool} · $
+                                    {fmtUsd(l.valueUsd)}
                                 </option>
                             ))}
                     </Select>
@@ -512,7 +529,7 @@ function AddBonus({
                             onAdd({
                                 lotId,
                                 amount,
-                                label: `${user?.username ? "@" + user.username : user?.telegramId} · ${lot!.pool}`,
+                                label: `${user?.username ? "@" + user.username : user?.telegramId} · ${POOL_NAME[lot!.pool] ?? lot!.pool}`,
                             });
                             setAmount("");
                             setLotId("");
