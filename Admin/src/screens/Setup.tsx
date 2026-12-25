@@ -167,7 +167,8 @@ function AddChain({ onDone }: { onDone: () => void }) {
 }
 
 function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
-    const [asking, setAsking] = useState(false);
+    // false only after Cancel, which gives focus back to the button.
+    const [asking, setAsking] = useState<boolean>();
     const go = useAction({
         mutationFn: (_, key) =>
             api(`/admin/assets/${a.id}/active`, {
@@ -176,7 +177,7 @@ function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
                 body: { isActive: !a.isActive },
             }),
         onSuccess: () => {
-            setAsking(false);
+            setAsking(undefined);
             onDone();
         },
     });
@@ -206,6 +207,7 @@ function AssetRow({ a, onDone }: { a: AdminAsset; onDone: () => void }) {
                     <Button
                         size="sm"
                         variant="ghost"
+                        autoFocus={asking === false}
                         disabled={go.isPending}
                         onClick={() =>
                             a.isActive ? setAsking(true) : go.mutate()

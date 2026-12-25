@@ -67,7 +67,8 @@ export function Access() {
 
 function Row({ r }: { r: AccessRequest }) {
     const qc = useQueryClient();
-    const [asking, setAsking] = useState(false);
+    // false only after Cancel, which gives focus back to the button.
+    const [asking, setAsking] = useState<boolean>();
     const decide = useAction({
         mutationFn: (action: "approve" | "reject", key) =>
             api(`/admin/access-requests/${r.telegramId}/${action}`, {
@@ -116,6 +117,7 @@ function Row({ r }: { r: AccessRequest }) {
                     </Button>
                     <Button
                         variant="danger"
+                        autoFocus={asking === false}
                         disabled={decide.isPending}
                         onClick={() => setAsking(true)}
                     >
