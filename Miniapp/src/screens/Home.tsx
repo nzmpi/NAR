@@ -123,7 +123,7 @@ export function Home({
     });
 
     if (pf.isLoading) return <Skeleton />;
-    if (pf.error)
+    if (pf.error && !pf.data)
         return (
             <div className="flex flex-col gap-4">
                 <header className="hero -mx-4 -mt-4 flex flex-col gap-3.5 rounded-b-[28px] px-5 pt-6 pb-5 text-white">

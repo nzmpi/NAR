@@ -55,12 +55,22 @@ function useDarkTheme() {
 
 export default function App() {
     useDarkTheme();
-    const [tab, setTab] = useState<Tab>(
-        () =>
-            TABS.find((t) => t.id === sessionStorage.getItem(TAB_KEY))?.id ??
-            "home",
-    );
-    useEffect(() => sessionStorage.setItem(TAB_KEY, tab), [tab]);
+    const [tab, setTab] = useState<Tab>(() => {
+        // Storage can be blocked, and then any access throws.
+        try {
+            const saved = sessionStorage.getItem(TAB_KEY);
+            return TABS.find((t) => t.id === saved)?.id ?? "home";
+        } catch {
+            return "home";
+        }
+    });
+    useEffect(() => {
+        try {
+            sessionStorage.setItem(TAB_KEY, tab);
+        } catch {
+            // Not remembered.
+        }
+    }, [tab]);
     const access = useQuery({
         queryKey: ["access"],
         queryFn: () => api<AccessStatus>("/me/access"),
@@ -114,7 +124,7 @@ export default function App() {
                 <Hint>Open this app from Telegram.</Hint>
             </div>
         );
-    if (access.error || me.error)
+    if ([access, me].some((q) => q.error && !q.data))
         return (
             <div className="p-6">
                 <LoadError

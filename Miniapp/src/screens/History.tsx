@@ -2,7 +2,7 @@ import { fmtDateTime as full } from "../lib/dates";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { fmtUsd, formatUnits } from "../lib/money";
+import { fmtUsd, formatExact, formatUnits } from "../lib/money";
 import { POOL_LABEL, type Intent, type RelockRow } from "../lib/types";
 import { useAssets, useRelocks, useWithdrawals } from "../lib/queries";
 import {
@@ -142,7 +142,7 @@ export function History() {
                 <Skeleton header={false} />
             </div>
         );
-    if (assets.error || deposits.error || wd.error || rl.error)
+    if ([assets, deposits, wd, rl].some((q) => q.error && !q.data))
         return (
             <div className="flex flex-col gap-3">
                 {header}
@@ -161,8 +161,8 @@ export function History() {
     const items: Item[] = [
         ...deposits.data!.map((d): Item => {
             const a = assets.data!.find((x) => x.assetId === d.assetId);
-            const amount = (v: string) => formatUnits(v, a?.decimals ?? 6, 2);
-            const units = (v: string) => `${amount(v)} ${a?.symbol ?? ""}`;
+            const units = (v: string) =>
+                `${formatExact(v, a?.decimals ?? 6)} ${a?.symbol ?? ""}`;
             const split = d.allocations
                 .map(
                     (x) => `${POOL_LABEL[x.pool] ?? "Manager"} ${x.bps / 100}%`,
@@ -186,7 +186,7 @@ export function History() {
                     ["Created", full(d.createdAt)],
                     ...(got
                         ? [
-                              ...(amount(got) !== amount(d.intendedAmount)
+                              ...(got !== d.intendedAmount
                                   ? [
                                         [
                                             "You planned",

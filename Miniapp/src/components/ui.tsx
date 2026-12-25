@@ -50,8 +50,6 @@ const LOOK = {
     danger: "border border-[var(--bad)] text-[var(--bad)] font-semibold disabled:opacity-60",
 };
 const MD = "h-11 px-5 text-sm";
-const DANGER = `${BUTTON} ${MD} ${LOOK.danger}`;
-const GHOST = `${BUTTON} ${MD} ${LOOK.ghost}`;
 
 export function Button({
     variant = "primary",
@@ -68,7 +66,7 @@ export function Button({
 }
 
 const field =
-    "h-12 rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 text-[15px]";
+    "h-12 rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 text-base";
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => (
     <input {...p} className={`w-full ${field} ${p.className ?? ""}`} />
 );
@@ -157,7 +155,7 @@ export const Chip = ({
         {...p}
         aria-pressed={on}
         // The ::after stretches the tap area to 44px without changing the look.
-        className={`relative h-8 cursor-pointer after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']  rounded-full border px-3 text-xs font-semibold ${on ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]" : "border-[var(--line)] bg-[var(--card)] text-[var(--soft)]"} ${className}`}
+        className={`relative h-8 cursor-pointer after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-['']  rounded-full border px-3 text-xs font-semibold ${on ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]" : "border-[var(--line)] bg-[var(--card)] text-[var(--soft)]"} ${className}`}
     />
 );
 
@@ -404,10 +402,15 @@ export function LoadError({
 }: {
     queries: [
         string,
-        { error: unknown; isFetching: boolean; refetch: () => unknown },
+        {
+            data: unknown;
+            error: unknown;
+            isFetching: boolean;
+            refetch: () => unknown;
+        },
     ][];
 }) {
-    const failed = queries.filter(([, q]) => q.error);
+    const failed = queries.filter(([, q]) => q.error && !q.data);
     const names = failed.map(([name]) => name).join(" and ");
     const error = failed[0]?.[1].error;
     return (
@@ -436,58 +439,43 @@ export function Confirm({
     question,
     keep,
     pending,
-    disabled,
     onConfirm,
 }: {
     label: string;
     question: string;
     keep: string;
     pending: boolean;
-    disabled?: boolean;
     onConfirm: () => void;
 }) {
-    const [asking, setAsking] = useState(false);
-    // Focus follows the swap; it starts on the safe answer.
-    const moved = useRef(false);
-    const focus = (el: HTMLButtonElement | null) => {
-        // React also calls this with null when it detaches the old button.
-        if (!el || !moved.current) return;
-        el.focus();
-        moved.current = false;
-    };
-    const ask = (on: boolean) => {
-        moved.current = true;
-        setAsking(on);
-    };
+    // Unset until first asked, so only a return takes focus.
+    const [asking, setAsking] = useState<boolean>();
+    const action = pending ? "Cancelling…" : label;
     if (!asking)
         return (
-            <button
-                ref={focus}
-                disabled={disabled || pending}
-                onClick={() => ask(true)}
-                className={DANGER}
+            <Button
+                variant="danger"
+                autoFocus={asking === false}
+                disabled={pending}
+                onClick={() => setAsking(true)}
             >
-                {pending ? "Cancelling…" : label}
-            </button>
+                {action}
+            </Button>
         );
     return (
         <div role="group" aria-label={question} className="flex flex-col gap-2">
             <p className="text-center text-sm font-medium">{question}</p>
-            <Button
-                variant="danger"
-                disabled={disabled || pending}
-                onClick={onConfirm}
-            >
-                {pending ? "Cancelling…" : label}
+            <Button variant="danger" disabled={pending} onClick={onConfirm}>
+                {action}
             </Button>
-            <button
-                ref={focus}
+            {/* Focus starts on the safe answer. */}
+            <Button
+                variant="ghost"
+                autoFocus
                 disabled={pending}
-                onClick={() => ask(false)}
-                className={GHOST}
+                onClick={() => setAsking(false)}
             >
                 {keep}
-            </button>
+            </Button>
         </div>
     );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, newKey } from "../lib/api";
+import { api, ApiError, newKey } from "../lib/api";
 import { fmtDate } from "../lib/dates";
 import { fmtUsd, formatUnits, parseUnits } from "../lib/money";
 import {
@@ -57,12 +57,14 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
     const [pasteError, setPasteError] = useState(false);
     // The review card sits at the top; bring it into view when it opens.
     const reviewRef = useRef<HTMLDivElement>(null);
+    const reviewHeading = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
-        if (review)
-            reviewRef.current?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-            });
+        if (!review) return;
+        reviewRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+        });
+        reviewHeading.current?.focus({ preventScroll: true });
     }, [review]);
     const doneRef = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
@@ -91,6 +93,10 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                 body: b,
                 idempotencyKey: key.current,
             }),
+        onError: (e) => {
+            if (balanceMoved(e))
+                qc.invalidateQueries({ queryKey: ["portfolio"] });
+        },
         onSuccess: (_, body) => {
             key.current = newKey();
             setDone({ ...body, payoutAmount: review!.quote.payoutAmount });
@@ -106,7 +112,7 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
     });
 
     if (pf.isLoading || assets.isLoading) return <Skeleton />;
-    if (pf.error || assets.error)
+    if ([pf, assets].some((q) => q.error && !q.data))
         return (
             <div className="flex flex-col gap-3">
                 <Header title="Withdraw" />
@@ -191,6 +197,7 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
     const edit = (fn: () => void) => {
         fn();
         setReview(null);
+        setPasteError(false);
     };
     // First manual edit starts from the automatic picks.
     const editLot = (l: Lot, text: string | null) =>
@@ -319,7 +326,13 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                     className="flex scroll-mt-4 flex-col gap-3"
                 >
                     <Card className="flex flex-col gap-3">
-                        <h2 className="text-[15px] font-semibold">Review</h2>
+                        <h2
+                            ref={reviewHeading}
+                            tabIndex={-1}
+                            className="text-[15px] font-semibold"
+                        >
+                            Review
+                        </h2>
                         <div className="flex flex-col">
                             <span className="text-[13px] text-[var(--hint)]">
                                 You receive
@@ -392,7 +405,15 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                     >
                         Cancel
                     </Button>
-                    <ErrorText error={submit.error} />
+                    <ErrorText
+                        error={
+                            balanceMoved(submit.error)
+                                ? new Error(
+                                      "Your balance changed. Cancel and review again.",
+                                  )
+                                : submit.error
+                        }
+                    />
                 </div>
             ) : (
                 <>
@@ -409,14 +430,11 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                                 <input
                                     value={dest}
                                     onChange={(e) =>
-                                        edit(() => {
-                                            setDest(e.target.value);
-                                            setPasteError(false);
-                                        })
+                                        edit(() => setDest(e.target.value))
                                     }
                                     placeholder="0x…"
                                     aria-label="Your wallet address on that chain"
-                                    className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-4 font-mono text-[13px] outline-none"
+                                    className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-4 font-mono text-base outline-none"
                                 />
                                 {!!navigator.clipboard?.readText && (
                                     <Chip
@@ -424,10 +442,9 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                                             navigator.clipboard
                                                 .readText()
                                                 .then((t) =>
-                                                    edit(() => {
-                                                        setDest(t.trim());
-                                                        setPasteError(false);
-                                                    }),
+                                                    edit(() =>
+                                                        setDest(t.trim()),
+                                                    ),
                                                 )
                                                 .catch(() =>
                                                     setPasteError(true),
@@ -561,7 +578,7 @@ export function Withdraw({ go }: { go: (t: Tab) => void }) {
                                         }
                                         placeholder="0"
                                         aria-label={`Amount from ${POOL_LABEL[l.pool]}`}
-                                        className="h-9 w-20 rounded-[10px] border border-[var(--line)] bg-[var(--field)] px-2 text-right font-semibold max-[359px]:h-11 max-[359px]:w-0 max-[359px]:flex-1"
+                                        className="h-9 w-20 rounded-[10px] border border-[var(--line)] bg-[var(--field)] px-2 text-right text-base font-semibold max-[359px]:h-11 max-[359px]:w-0 max-[359px]:flex-1"
                                     />
                                     <Chip
                                         on={isMax(l)}
@@ -612,6 +629,10 @@ type Body = {
     withdrawAll?: boolean;
     lockSelections: { lotId: string; max?: boolean; grossUsd?: string }[];
 };
+// The reviewed locked picks no longer match what is liquid.
+const balanceMoved = (e: unknown) =>
+    e instanceof ApiError &&
+    (e.code === "bad_selection" || e.code === "need_locked");
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 // Where the money comes from, as rows of [name, micro-USD]. Liquid is what is

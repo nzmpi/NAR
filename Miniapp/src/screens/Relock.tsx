@@ -37,7 +37,7 @@ const targets = (l: Lot): Lock[] =>
 export function Relock() {
     const pf = usePortfolio();
     if (pf.isLoading) return <Skeleton />;
-    if (pf.error)
+    if (pf.error && !pf.data)
         return (
             <div className="flex flex-col gap-3">
                 <Header title="Relock" />
@@ -185,7 +185,7 @@ function LotRelock({ lot }: { lot: Lot }) {
                         })}
                     </div>
                     <label
-                        className={`flex h-12 items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 text-[15px] ${FOCUS_BOX}`}
+                        className={`flex h-12 items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 text-base ${FOCUS_BOX}`}
                     >
                         <span className="text-[var(--hint)]">$</span>
                         <input

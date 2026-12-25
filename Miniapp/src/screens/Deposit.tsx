@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { api, newKey } from "../lib/api";
-import { bpsPct, fmtUsd, formatUnits, parseUnits } from "../lib/money";
+import { bpsPct, fmtUsd, formatExact, parseUnits } from "../lib/money";
 import { fromBps, splitBps, type AllocMode } from "../lib/alloc";
 import {
     POOL_APY_BPS,
@@ -80,7 +80,7 @@ export function Deposit() {
 
     if (assets.isLoading || vaults.isLoading || intents.isLoading)
         return <Skeleton />;
-    if (assets.error || vaults.error || intents.error)
+    if ([assets, vaults, intents].some((q) => q.error && !q.data))
         return (
             <div className="flex flex-col gap-3">
                 <Header title="Deposit" />
@@ -420,7 +420,7 @@ function NewDeposit({
                                             }
                                             placeholder="0"
                                             aria-label={`${mgr ? "Manager" : POOL_LABEL[p]} ${mode === "usd" ? "amount in USD" : "percent"}`}
-                                            className="min-w-0 flex-1 bg-transparent text-right text-[15px] font-semibold outline-none"
+                                            className="min-w-0 flex-1 bg-transparent text-right text-base font-semibold outline-none"
                                         />
                                         {mode === "pct" && (
                                             <span className="text-[var(--hint)]">
@@ -621,7 +621,7 @@ function IntentCard({
             setCopyFailed(true);
         }
     };
-    const intended = formatUnits(i.intendedAmount, dec, 2);
+    const intended = formatExact(i.intendedAmount, dec);
 
     return (
         <div ref={ref} className="scroll-mt-4">
@@ -729,7 +729,7 @@ function IntentCard({
                                     onChange={(e) => setHash(e.target.value)}
                                     placeholder="0x…"
                                     aria-label="Transaction hash"
-                                    className="!h-10 font-mono !text-xs"
+                                    className="!h-10 font-mono"
                                 />
                                 <Button
                                     className="!h-10"
@@ -768,7 +768,7 @@ function IntentCard({
                             but{" "}
                             <b>
                                 {i.confirmedAmount
-                                    ? formatUnits(i.confirmedAmount, dec, 2)
+                                    ? formatExact(i.confirmedAmount, dec)
                                     : "?"}{" "}
                                 {sym}
                             </b>{" "}
