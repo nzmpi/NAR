@@ -101,7 +101,8 @@ function Thread({ t }: { t: SupportThread }) {
     });
 
     return (
-        <Card className="sticky top-4 max-h-[calc(100vh-2rem)] flex flex-col gap-3 !p-4">
+        // The height leaves room for the page header, so Send stays in view unscrolled.
+        <Card className="sticky top-4 max-h-[calc(100vh-6.5rem)] flex flex-col gap-3 !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <UserLink id={t.userId}>{who(t)}</UserLink>
                 {t.unanswered && (
@@ -154,7 +155,7 @@ function Thread({ t }: { t: SupportThread }) {
                     )
                         reply.mutate();
                 }}
-                className="w-full rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
+                className="w-full shrink-0 rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 py-2"
             />
             <div className="flex items-center justify-between gap-3">
                 <Hint>The user gets the reply in Telegram.</Hint>
