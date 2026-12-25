@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAction } from "../lib/api";
 import type { SupportMessage, SupportThread } from "../lib/types";
@@ -67,6 +67,12 @@ function Thread({ t }: { t: SupportThread }) {
         queryFn: () => api<SupportMessage[]>(`/admin/support/${t.userId}`),
         refetchInterval: 30_000,
     });
+    // Opens at the newest message, and follows new ones.
+    const list = useRef<HTMLUListElement>(null);
+    const newest = q.data?.at(-1)?.id;
+    useEffect(() => {
+        list.current?.scrollTo(0, list.current.scrollHeight);
+    }, [newest]);
     const reply = useAction({
         mutationFn: (_: void, key) =>
             api(`/admin/support/${t.userId}`, {
@@ -95,7 +101,7 @@ function Thread({ t }: { t: SupportThread }) {
     });
 
     return (
-        <Card className="sticky top-4 max-h-[calc(100vh-2rem)] space-y-3 overflow-y-auto !p-4">
+        <Card className="sticky top-4 max-h-[calc(100vh-2rem)] flex flex-col gap-3 !p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <UserLink id={t.userId}>{who(t)}</UserLink>
                 {t.unanswered && (
@@ -110,7 +116,11 @@ function Thread({ t }: { t: SupportThread }) {
             </div>
             {q.isLoading && <Hint>Loading…</Hint>}
             <ErrorText error={q.error} />
-            <ul aria-label="Messages" className="flex flex-col gap-2">
+            <ul
+                ref={list}
+                aria-label="Messages"
+                className="flex min-h-0 flex-col gap-2 overflow-y-auto"
+            >
                 {q.data?.map((m) => (
                     <li
                         key={m.id}
