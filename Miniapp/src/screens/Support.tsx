@@ -56,7 +56,7 @@ export function Support() {
             </Header>
             {thread.isPending ? (
                 <Skeleton header={false} />
-            ) : thread.error ? (
+            ) : !thread.data ? (
                 <ErrorText error={thread.error} />
             ) : thread.data.length === 0 ? (
                 <Hint>No messages yet.</Hint>
@@ -100,7 +100,7 @@ export function Support() {
                             // Edited text is a new request; reusing the key would get 422.
                             key.current = newKey();
                         }}
-                        className="rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 py-3 text-[15px]"
+                        className="rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 py-3 text-base"
                     />
                 </label>
                 <div className="flex items-center justify-between gap-3">

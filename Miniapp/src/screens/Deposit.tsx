@@ -1,8 +1,9 @@
 import { fmtDateTime } from "../lib/dates";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QRCodeSVG } from "qrcode.react";
 import { api, newKey } from "../lib/api";
-import { bpsPct, fmtUsd, formatUnits, parseUnits } from "../lib/money";
+import { bpsPct, fmtUsd, formatExact, parseUnits } from "../lib/money";
 import { fromBps, splitBps, type AllocMode } from "../lib/alloc";
 import {
     POOL_APY_BPS,
@@ -17,12 +18,16 @@ import {
     AssetPicker,
     Button,
     Card,
+    Chevron,
     Chip,
+    Confirm,
     ErrorText,
     Field,
+    FOCUS_BOX,
     Header,
     Hint,
     Input,
+    LoadError,
     Segmented,
     Skeleton,
     Select,
@@ -70,11 +75,24 @@ export function Deposit() {
     });
     // The deposit just created; its card scrolls into view once it loads.
     const [created, setCreated] = useState("");
+    // With a deposit waiting, the form for another one starts closed.
+    const [showNew, setShowNew] = useState(false);
 
-    if (assets.isLoading || vaults.isLoading || intents.isLoading)
+    if (assets.isPending || vaults.isPending || intents.isPending)
         return <Skeleton />;
-    const err = assets.error || vaults.error || intents.error;
-    if (err) return <ErrorText error={err} />;
+    if ([assets, vaults, intents].some((q) => q.error && !q.data))
+        return (
+            <div className="flex flex-col gap-3">
+                <Header title="Deposit" />
+                <LoadError
+                    queries={[
+                        ["tokens", assets],
+                        ["your deposit addresses", vaults],
+                        ["your deposits", intents],
+                    ]}
+                />
+            </div>
+        );
 
     // Past deposits live in History; only ones still in flight show here.
     const active = intents.data!.filter((i) => ACTIVE.includes(i.status));
@@ -94,9 +112,33 @@ export function Deposit() {
                 />
             ))}
             {active.length > 0 && (
-                <h2 className="display mt-2 text-xl font-bold">New deposit</h2>
+                <h2 className="display mt-2 text-xl font-bold">
+                    <button
+                        onClick={() => setShowNew(!showNew)}
+                        aria-expanded={showNew}
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between"
+                    >
+                        New deposit
+                        <Chevron open={showNew} />
+                    </button>
+                </h2>
             )}
-            <NewDeposit {...ctx} onCreated={setCreated} />
+            {/* Hidden, not unmounted, so what was typed stays. */}
+            <div
+                className={
+                    active.length > 0 && !showNew
+                        ? "hidden"
+                        : "flex flex-col gap-3"
+                }
+            >
+                <NewDeposit
+                    {...ctx}
+                    onCreated={(id) => {
+                        setCreated(id);
+                        setShowNew(false);
+                    }}
+                />
+            </div>
         </div>
     );
 }
@@ -117,6 +159,10 @@ function NewDeposit({
     const [amount, setAmount] = useState("");
     const [mode, setMode] = useState<AllocMode>("usd");
     const [raw, setRaw] = useState(NO_SPLIT);
+    // Only the user opens and closes tiers.
+    const [openTiers, setOpenTiers] = useState<
+        Partial<Record<DepositPool, boolean>>
+    >({ liquid: true });
     const me = useQuery({
         queryKey: ["me"],
         queryFn: () => api<{ id: string; isAdmin?: boolean }>("/me"),
@@ -240,7 +286,9 @@ function NewDeposit({
                     </Field>
                 )}
                 <Field label={`Amount · minimum $${minUsd}`}>
-                    <span className="flex h-14 items-center rounded-[14px] border-2 border-[var(--accent)] bg-[var(--field)] px-4">
+                    <span
+                        className={`flex h-14 items-center rounded-[14px] border-2 border-[var(--accent)] bg-[var(--field)] px-4 ${FOCUS_BOX}`}
+                    >
                         <span className="display text-2xl text-[var(--hint)]">
                             $
                         </span>
@@ -319,7 +367,16 @@ function NewDeposit({
                                     : undefined
                             }
                         >
-                            <div className="flex items-center gap-2.5">
+                            <button
+                                onClick={() =>
+                                    setOpenTiers({
+                                        ...openTiers,
+                                        [p]: !openTiers[p],
+                                    })
+                                }
+                                aria-expanded={!!openTiers[p]}
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 text-left"
+                            >
                                 <span
                                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                                     style={{ background: TIER_COLOR[p] }}
@@ -334,65 +391,77 @@ function NewDeposit({
                                         {LOCK_NOTE[p]}
                                     </span>
                                 </span>
-                                {/* A label, so a tap anywhere in the box focuses the input. */}
-                                <label className="flex h-10 w-[118px] cursor-text items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3">
-                                    {mode === "usd" && (
-                                        <span className="text-[var(--hint)]">
-                                            $
-                                        </span>
-                                    )}
-                                    <input
-                                        inputMode="decimal"
-                                        value={raw[p]}
-                                        onChange={(e) =>
-                                            setRaw({
-                                                ...raw,
-                                                [p]: e.target.value,
-                                            })
-                                        }
-                                        placeholder="0"
-                                        aria-label={`${mgr ? "Manager" : POOL_LABEL[p]} ${mode === "usd" ? "amount in USD" : "percent"}`}
-                                        className="min-w-0 flex-1 bg-transparent text-right text-[15px] font-semibold outline-none"
-                                    />
-                                    {mode === "pct" && (
-                                        <span className="text-[var(--hint)]">
-                                            %
-                                        </span>
-                                    )}
-                                </label>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                {(
-                                    [
-                                        ["25%", 2500],
-                                        ["50%", 5000],
-                                        ["75%", 7500],
-                                        ["Rest", 10000 - others],
-                                    ] as const
-                                ).map(([label, b], j, all) => (
-                                    <Chip
-                                        key={label}
-                                        // Light only the first chip that matches.
-                                        on={
-                                            bps[i] > 0 &&
-                                            all.findIndex(
-                                                (c) => c[1] === bps[i],
-                                            ) === j
-                                        }
-                                        onClick={() => setTier(p, b)}
-                                        className="px-2.5"
-                                    >
-                                        {label}
-                                    </Chip>
-                                ))}
-                                <span className="ml-auto text-xs text-[var(--hint)]">
+                                <span className="font-semibold">
                                     {mode === "usd"
-                                        ? bpsPct(bps[i])
-                                        : amt
-                                          ? `$${fmtUsd(BigInt(Math.round(((amt * bps[i]) / 10000) * 1e6)))}`
-                                          : ""}
+                                        ? `$${raw[p] || 0}`
+                                        : `${raw[p] || 0}%`}
                                 </span>
-                            </div>
+                                <Chevron open={!!openTiers[p]} />
+                            </button>
+                            {openTiers[p] && (
+                                <>
+                                    {/* A label, so a tap anywhere in the box focuses the input. */}
+                                    <label
+                                        className={`flex h-10 cursor-text items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-3 ${FOCUS_BOX}`}
+                                    >
+                                        {mode === "usd" && (
+                                            <span className="text-[var(--hint)]">
+                                                $
+                                            </span>
+                                        )}
+                                        <input
+                                            inputMode="decimal"
+                                            value={raw[p]}
+                                            onChange={(e) =>
+                                                setRaw({
+                                                    ...raw,
+                                                    [p]: e.target.value,
+                                                })
+                                            }
+                                            placeholder="0"
+                                            aria-label={`${mgr ? "Manager" : POOL_LABEL[p]} ${mode === "usd" ? "amount in USD" : "percent"}`}
+                                            className="min-w-0 flex-1 bg-transparent text-right text-base font-semibold outline-none"
+                                        />
+                                        {mode === "pct" && (
+                                            <span className="text-[var(--hint)]">
+                                                %
+                                            </span>
+                                        )}
+                                    </label>
+                                    <div className="flex items-center gap-1.5">
+                                        {(
+                                            [
+                                                ["25%", 2500],
+                                                ["50%", 5000],
+                                                ["75%", 7500],
+                                                ["Rest", 10000 - others],
+                                            ] as const
+                                        ).map(([label, b], j, all) => (
+                                            <Chip
+                                                key={label}
+                                                // Light only the first chip that matches.
+                                                on={
+                                                    bps[i] > 0 &&
+                                                    all.findIndex(
+                                                        (c) => c[1] === bps[i],
+                                                    ) === j
+                                                }
+                                                onClick={() => setTier(p, b)}
+                                                className="flex-1 !px-0"
+                                            >
+                                                {label}
+                                            </Chip>
+                                        ))}
+                                        <span className="min-w-8 text-right text-xs text-[var(--hint)]">
+                                            {mode === "usd"
+                                                ? bpsPct(bps[i])
+                                                : amt
+                                                  ? `$${fmtUsd(BigInt(Math.round(((amt * bps[i]) / 10000) * 1e6)))}`
+                                                  : ""}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     );
                 })}
@@ -404,6 +473,25 @@ function NewDeposit({
                     if you withdraw early.
                 </p>
             </Card>
+
+            <p className="flex gap-2.5 rounded-[14px] bg-[var(--warn-soft)] px-3.5 py-3 text-sm font-medium text-[var(--warn)]">
+                <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="mt-px shrink-0"
+                >
+                    <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01" />
+                </svg>
+                Returns are projected, not guaranteed. Losses are possible, and
+                you could get back less than you deposit.
+            </p>
 
             <ErrorText error={create.error} />
             <Button
@@ -440,6 +528,8 @@ function IntentCard({
     const [hash, setHash] = useState("");
     const [msg, setMsg] = useState("");
     const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
+    const [qr, setQr] = useState(false);
     const [showToken, setShowToken] = useState(false);
     const [enterHash, setEnterHash] = useState(false);
     useEffect(() => {
@@ -447,16 +537,6 @@ function IntentCard({
         const t = setTimeout(() => setCopied(false), 2000);
         return () => clearTimeout(t);
     }, [copied]);
-    // Result and error lines fade out 5 s after each action; a counter so a repeat result restarts the timer.
-    const [flash, setFlash] = useState(0);
-    const [hideNote, setHideNote] = useState(false);
-    useEffect(() => {
-        if (!flash) return;
-        setHideNote(false);
-        const t = setTimeout(() => setHideNote(true), 5000);
-        return () => clearTimeout(t);
-    }, [flash]);
-    const onSettled = () => setFlash((n) => n + 1);
     // Only the latest action's result shows: each new action clears the old message and error.
     const [error, setError] = useState<unknown>(null);
     const onMutate = () => {
@@ -486,7 +566,6 @@ function IntentCard({
         },
         onMutate,
         onError: setError,
-        onSettled,
     });
     const attach = useMutation({
         mutationFn: () =>
@@ -501,7 +580,6 @@ function IntentCard({
         },
         onMutate,
         onError: setError,
-        onSettled,
     });
     const approve = useMutation({
         mutationFn: () =>
@@ -511,7 +589,6 @@ function IntentCard({
         onSuccess: refresh,
         onMutate,
         onError: setError,
-        onSettled,
     });
     const cancel = useMutation({
         mutationFn: () =>
@@ -519,7 +596,6 @@ function IntentCard({
         onSuccess: refresh,
         onMutate,
         onError: setError,
-        onSettled,
     });
 
     const dec = asset?.decimals ?? 6;
@@ -535,7 +611,17 @@ function IntentCard({
     ) : (
         ""
     );
-    const intended = formatUnits(i.intendedAmount, dec, 2);
+    // navigator.clipboard can be missing or refuse.
+    const copy = async () => {
+        setCopyFailed(false);
+        try {
+            await navigator.clipboard.writeText(vault!.address);
+            setCopied(true);
+        } catch {
+            setCopyFailed(true);
+        }
+    };
+    const intended = formatExact(i.intendedAmount, dec);
 
     return (
         <div ref={ref} className="scroll-mt-4">
@@ -568,16 +654,49 @@ function IntentCard({
                         <div className="rounded-xl bg-[var(--bg)] px-3.5 py-3 font-mono text-[13px] break-all">
                             {vault.address}
                         </div>
-                        <Button
-                            variant="ghost"
-                            onClick={() =>
-                                navigator.clipboard
-                                    ?.writeText(vault.address)
-                                    .then(() => setCopied(true))
-                            }
-                        >
-                            {copied ? "Address copied ✓" : "Copy address"}
-                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Button
+                                variant="ghost"
+                                onClick={copy}
+                                className="!px-1 whitespace-nowrap max-[359px]:!text-xs"
+                            >
+                                {copied ? "Address copied ✓" : "Copy address"}
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                aria-expanded={qr}
+                                onClick={() => setQr(!qr)}
+                                className="!px-2"
+                            >
+                                QR code
+                                <Chevron open={qr} />
+                            </Button>
+                        </div>
+                        <span role="status" className="sr-only">
+                            {copied ? "Address copied" : ""}
+                        </span>
+                        {copyFailed && (
+                            <p
+                                role="alert"
+                                className="text-sm text-[var(--bad)]"
+                            >
+                                Could not copy. Press and hold the address to
+                                copy it.
+                            </p>
+                        )}
+                        {qr && (
+                            // Black on white in both themes, so it always scans.
+                            <QRCodeSVG
+                                value={vault.address}
+                                size={180}
+                                marginSize={4}
+                                bgColor="#ffffff"
+                                fgColor="#000000"
+                                role="img"
+                                aria-label="QR code of the deposit address"
+                                className="shrink-0 self-center"
+                            />
+                        )}
                         <p className="text-xs text-[var(--hint)]">
                             Valid until {fmtDateTime(i.expiresAt)}.
                             {!vault.isDeployed &&
@@ -610,7 +729,7 @@ function IntentCard({
                                     onChange={(e) => setHash(e.target.value)}
                                     placeholder="0x…"
                                     aria-label="Transaction hash"
-                                    className="!h-10 font-mono !text-xs"
+                                    className="!h-10 font-mono"
                                 />
                                 <Button
                                     className="!h-10"
@@ -625,15 +744,13 @@ function IntentCard({
                                 </Button>
                             </div>
                         )}
-                        <Button
-                            variant="danger"
-                            disabled={cancel.isPending}
-                            onClick={() => cancel.mutate()}
-                        >
-                            {cancel.isPending
-                                ? "Cancelling…"
-                                : "Cancel deposit"}
-                        </Button>
+                        <Confirm
+                            label="Cancel deposit"
+                            question="Don't cancel if you already sent the funds."
+                            keep="Keep deposit"
+                            pending={cancel.isPending}
+                            onConfirm={() => cancel.mutate()}
+                        />
                     </>
                 )}
 
@@ -651,7 +768,7 @@ function IntentCard({
                             but{" "}
                             <b>
                                 {i.confirmedAmount
-                                    ? formatUnits(i.confirmedAmount, dec, 2)
+                                    ? formatExact(i.confirmedAmount, dec)
                                     : "?"}{" "}
                                 {sym}
                             </b>{" "}
@@ -678,14 +795,12 @@ function IntentCard({
                     </p>
                 )}
 
-                {!hideNote && (
-                    <>
-                        {msg && (
-                            <p className="text-sm text-[var(--hint)]">{msg}</p>
-                        )}
-                        <ErrorText error={error} />
-                    </>
+                {msg && (
+                    <p role="status" className="text-sm text-[var(--hint)]">
+                        {msg}
+                    </p>
                 )}
+                <ErrorText error={error} />
             </Card>
         </div>
     );

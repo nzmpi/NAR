@@ -106,7 +106,7 @@ export interface WithdrawalQuote {
     payoutAmount: string;
     lots: {
         lotId: string;
-        poolKey: PoolKey;
+        poolKey: PoolKey | "manager";
         grossUsd: string;
         feeUsd: string;
         netUsd: string;

@@ -10,10 +10,12 @@ import {
     Card,
     Chip,
     ErrorText,
+    FOCUS_BOX,
     Header,
     Hint,
+    LoadError,
+    Row,
     Skeleton,
-    Input,
     TIER_COLOR,
     TIER_SHORT,
 } from "../components/ui";
@@ -34,8 +36,14 @@ const targets = (l: Lot): Lock[] =>
 
 export function Relock() {
     const pf = usePortfolio();
-    if (pf.isLoading) return <Skeleton />;
-    if (pf.error) return <ErrorText error={pf.error} />;
+    if (pf.isPending) return <Skeleton />;
+    if (pf.error && !pf.data)
+        return (
+            <div className="flex flex-col gap-3">
+                <Header title="Relock" />
+                <LoadError queries={[["your positions", pf]]} />
+            </div>
+        );
     const lots = pf.data!.lots.filter((l) => avail(l) > 0n);
 
     return (
@@ -43,7 +51,6 @@ export function Relock() {
             <Header title="Relock">
                 <span className="opacity-90">
                     Move money to a longer tier for a higher rate. No fee.
-                    Applies at the next settlement and restarts the lock period.
                 </span>
             </Header>
             {lots.length === 0 && <Hint>Nothing available to relock.</Hint>}
@@ -105,7 +112,7 @@ function LotRelock({ lot }: { lot: Lot }) {
         }
         setAll(false);
         const v = (avail(lot) * BigInt(quarters)) / 4n;
-        setAmount(formatUnits(v - (v % 10_000n), 6, 2).replaceAll(",", ""));
+        setAmount(formatUnits(v - (v % 10_000n), 6, 2));
     };
 
     return (
@@ -177,25 +184,23 @@ function LotRelock({ lot }: { lot: Lot }) {
                             );
                         })}
                     </div>
-                    <Input
-                        inputMode="decimal"
-                        value={
-                            all
-                                ? formatUnits(avail(lot), 6, 2).replaceAll(
-                                      ",",
-                                      "",
-                                  )
-                                : amount
-                        }
-                        onChange={(e) => {
-                            setAll(false);
-                            setPart("");
-                            setAmount(e.target.value);
-                        }}
-                        placeholder="Amount in USD"
-                        aria-label="Amount in USD"
-                        className="font-semibold"
-                    />
+                    <label
+                        className={`flex h-12 items-center rounded-[12px] border border-[var(--line)] bg-[var(--field)] px-4 text-base ${FOCUS_BOX}`}
+                    >
+                        <span className="text-[var(--hint)]">$</span>
+                        <input
+                            inputMode="decimal"
+                            value={all ? formatUnits(avail(lot), 6, 2) : amount}
+                            onChange={(e) => {
+                                setAll(false);
+                                setPart("");
+                                setAmount(e.target.value);
+                            }}
+                            placeholder="0"
+                            aria-label="Amount"
+                            className="min-w-0 flex-1 bg-transparent pl-1 font-semibold outline-none"
+                        />
+                    </label>
                     <div className="grid grid-cols-4 gap-1.5">
                         {(
                             [
@@ -215,6 +220,19 @@ function LotRelock({ lot }: { lot: Lot }) {
                             </Chip>
                         ))}
                     </div>
+                    {target && (
+                        <div className="flex flex-col gap-2 rounded-xl bg-[var(--bg)] px-3.5 py-3">
+                            <Row
+                                k="Rate"
+                                v={`${bpsPct(POOL_APY_BPS[lot.pool])} → ${bpsPct(POOL_APY_BPS[target])}`}
+                            />
+                            <Row k="Starts" v="Next settlement" />
+                            <Row
+                                k="Unlocks"
+                                v={`${POOL_LABEL[target]} after that`}
+                            />
+                        </div>
+                    )}
                     <ErrorText error={go.error} />
                     <div className="flex gap-2">
                         <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -231,7 +249,7 @@ function LotRelock({ lot }: { lot: Lot }) {
                 </div>
             )}
             {go.isSuccess && !open && (
-                <p className="text-sm text-[var(--good)]">
+                <p role="status" className="text-sm text-[var(--good)]">
                     Queued. You can follow or cancel it in History.
                 </p>
             )}

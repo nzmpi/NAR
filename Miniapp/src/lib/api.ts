@@ -33,6 +33,10 @@ const FRIENDLY: Record<string, string> = {
     bad_init_data: "Open this app from Telegram.",
 };
 
+// The login itself was refused: an expired session, a block, or lost access.
+export const isRefused = (e: unknown) =>
+    e instanceof ApiError && (e.status === 401 || e.status === 403);
+
 // People without access get the demo app: answers come from sample data and
 // nothing leaves the device, except the access routes.
 let demo = false;

@@ -15,14 +15,19 @@ import {
     type AccessStatus,
     type Lot,
     type Performance,
+    type PoolKey,
 } from "../lib/types";
 import { usePortfolio, useRelocks, useWithdrawals } from "../lib/queries";
 import {
     Button,
     Card,
+    Chevron,
+    Details,
     ErrorText,
     Hint,
+    LoadError,
     Segmented,
+    Sheet,
     Skeleton,
     StatusBadge,
     TIER_COLOR,
@@ -66,15 +71,23 @@ function tierCards(lots: Lot[]) {
                   ),
               )
             : 100;
+        // Liquid shows one line; a locked tier keeps its date next to a reservation.
         const note =
-            reserved > 0n
-                ? `$${fmtUsd(reserved)} reserved`
-                : pool === "liquid"
-                  ? "Withdraw any time"
-                  : next
-                    ? `Unlocks ${fmtDate(next.maturesAt!)}`
-                    : "Unlocked";
-        return { pool, value, progress, note, warn: reserved > 0n };
+            pool === "liquid"
+                ? reserved > 0n
+                    ? null
+                    : "Withdraw any time"
+                : next
+                  ? `Unlocks ${fmtDate(next.maturesAt!)}`
+                  : "Unlocked";
+        return {
+            pool,
+            value,
+            reserved,
+            progress,
+            note,
+            unlocks: next?.maturesAt,
+        };
     }).filter((t) => t.value > 0n);
 }
 
@@ -89,6 +102,7 @@ export function Home({
     const [tip, setTip] = useState(false);
     // Tapping the gain pill switches it between percent and dollars.
     const [inUsd, setInUsd] = useState(false);
+    const [openTier, setOpenTier] = useState<PoolKey | null>(null);
     const tipRef = useRef<HTMLDivElement>(null);
     // Any tap outside the APY pill or its tip closes the tip.
     useEffect(() => {
@@ -108,8 +122,21 @@ export function Home({
         placeholderData: keepPreviousData,
     });
 
-    if (pf.isLoading) return <Skeleton />;
-    if (pf.error) return <ErrorText error={pf.error} />;
+    if (pf.isPending) return <Skeleton />;
+    if (pf.error && !pf.data)
+        return (
+            <div className="flex flex-col gap-4">
+                <header className="hero -mx-4 -mt-4 flex flex-col gap-3.5 rounded-b-[28px] px-5 pt-6 pb-5 text-white">
+                    <span className="text-[13px] leading-7 opacity-85">
+                        Total balance
+                    </span>
+                    <div className="display text-[46px] leading-none font-bold">
+                        –
+                    </div>
+                </header>
+                <LoadError queries={[["your balance", pf]]} />
+            </div>
+        );
     const p = pf.data!;
     const ret = perf.data?.cumulativeReturn;
     const gain = BigInt(perf.data?.gainUsd ?? 0);
@@ -119,6 +146,7 @@ export function Home({
     const wdOpen = (wd.data ?? []).filter((w) => w.status === "pending");
     const rlOpen = (rl.data ?? []).filter((r) => r.status === "pending");
     const cards = tierCards(p.lots);
+    const opened = cards.find((c) => c.pool === openTier);
 
     return (
         <div className="flex flex-col gap-4">
@@ -141,7 +169,7 @@ export function Home({
                                 aria-hidden="true"
                                 className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[11px] font-extrabold text-[#3A3FA8]"
                             >
-                                !
+                                i
                             </span>
                         </button>
                         {tip && (
@@ -223,40 +251,160 @@ export function Home({
                 />
             )}
 
-            <h2 className="display text-xl font-bold">Your tiers</h2>
-            {cards.length === 0 && (
-                <Hint>No positions yet. Make your first deposit.</Hint>
-            )}
-            <div className="grid grid-cols-2 gap-2.5">
-                {cards.map((c) => (
-                    <div
-                        key={c.pool}
-                        className="flex min-w-0 flex-col gap-1.5 rounded-[18px] border border-[var(--line)] bg-[var(--card)] p-3.5"
-                        style={{ color: TIER_COLOR[c.pool] }}
+            {cards.length === 0 ? (
+                <>
+                    <Button
+                        size="lg"
+                        className="w-full"
+                        onClick={() => go("deposit")}
                     >
-                        <span className="self-start rounded-full bg-current/15 px-2.5 py-0.5 text-xs font-semibold">
-                            {POOL_LABEL[c.pool]}
-                        </span>
-                        <span className="display text-xl font-bold text-[var(--fg)]">
-                            ${fmtUsd(c.value)}
-                        </span>
-                        <span className="text-xs text-[var(--hint)]">
-                            {bpsPct(POOL_APY_BPS[c.pool])} target APY
-                        </span>
-                        <span className="h-1.5 rounded-full bg-[var(--track)]">
-                            <span
-                                className="block h-1.5 rounded-full bg-current"
-                                style={{ width: `${c.progress}%` }}
-                            />
-                        </span>
-                        <span
-                            className={`text-xs ${c.warn ? "text-[var(--warn)]" : "text-[var(--hint)]"}`}
-                        >
-                            {c.note}
-                        </span>
+                        Make your first deposit
+                    </Button>
+                    <h2 className="display text-xl font-bold">Tiers</h2>
+                    <div className="grid grid-cols-2 gap-2.5">
+                        {USER_POOLS.map((pool) => (
+                            <div
+                                key={pool}
+                                className={TIER_CARD}
+                                style={{ color: TIER_COLOR[pool] }}
+                            >
+                                <TierName pool={pool} />
+                                <span className="display text-xl font-bold text-[var(--fg)]">
+                                    {bpsPct(POOL_APY_BPS[pool])}
+                                </span>
+                                <span className="text-xs text-[var(--hint)]">
+                                    target APY
+                                </span>
+                                <span className="text-xs text-[var(--hint)]">
+                                    {pool === "liquid"
+                                        ? "Withdraw any time"
+                                        : `Locked ${POOL_LABEL[pool]}`}
+                                </span>
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
+                </>
+            ) : (
+                <>
+                    <h2 className="display text-xl font-bold">Your tiers</h2>
+                    <div className="grid grid-cols-2 gap-2.5">
+                        {cards.map((c) => (
+                            <button
+                                key={c.pool}
+                                onClick={() => setOpenTier(c.pool)}
+                                aria-haspopup="dialog"
+                                className={`relative cursor-pointer text-left ${TIER_CARD}`}
+                                style={{ color: TIER_COLOR[c.pool] }}
+                            >
+                                <span className="absolute top-4 right-3 flex -rotate-90">
+                                    <Chevron open />
+                                </span>
+                                <TierName pool={c.pool} />
+                                <span className="display text-xl font-bold text-[var(--fg)]">
+                                    ${fmtUsd(c.value)}
+                                </span>
+                                <span className="text-xs text-[var(--hint)]">
+                                    {bpsPct(POOL_APY_BPS[c.pool])} target APY
+                                </span>
+                                <span className="h-1.5 w-full rounded-full bg-[var(--track)]">
+                                    <span
+                                        className="block h-1.5 rounded-full bg-current"
+                                        style={{ width: `${c.progress}%` }}
+                                    />
+                                </span>
+                                {c.note && (
+                                    <span className="text-xs text-[var(--hint)]">
+                                        {c.note}
+                                    </span>
+                                )}
+                                {c.reserved > 0n && (
+                                    <span className="text-xs text-[var(--warn)]">
+                                        ${fmtUsd(c.reserved)} reserved
+                                    </span>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+            {opened && (
+                <Sheet
+                    label={`${POOL_LABEL[opened.pool]} details`}
+                    onClose={() => setOpenTier(null)}
+                >
+                    {(close) => (
+                        <>
+                            <div className="flex items-start justify-between gap-3">
+                                <h2 className="text-lg font-bold">
+                                    {POOL_LABEL[opened.pool]}
+                                </h2>
+                                <span className="text-xl font-bold">
+                                    ${fmtUsd(opened.value)}
+                                </span>
+                            </div>
+                            <Details
+                                rows={[
+                                    [
+                                        "Target APY",
+                                        bpsPct(POOL_APY_BPS[opened.pool]),
+                                    ],
+                                    ...(opened.unlocks
+                                        ? [
+                                              [
+                                                  "Unlocks",
+                                                  fmtDate(opened.unlocks),
+                                              ] as const,
+                                          ]
+                                        : []),
+                                    ...(opened.reserved > 0n
+                                        ? [
+                                              [
+                                                  "Reserved",
+                                                  `$${fmtUsd(opened.reserved)}`,
+                                              ] as const,
+                                          ]
+                                        : []),
+                                    // Only an active lock has an unlock date ahead.
+                                    ...(opened.unlocks
+                                        ? [
+                                              [
+                                                  "Early withdrawal fee",
+                                                  "10%",
+                                              ] as const,
+                                          ]
+                                        : []),
+                                ]}
+                            />
+                            <div className="flex flex-col gap-2.5">
+                                {opened.pool !== "lock_3m" && (
+                                    <Button
+                                        size="lg"
+                                        onClick={() => go("relock")}
+                                    >
+                                        Relock
+                                    </Button>
+                                )}
+                                <Button
+                                    size={
+                                        opened.pool === "lock_3m" ? "lg" : "md"
+                                    }
+                                    variant={
+                                        opened.pool === "lock_3m"
+                                            ? "primary"
+                                            : "ghost"
+                                    }
+                                    onClick={() => go("withdraw")}
+                                >
+                                    Withdraw
+                                </Button>
+                                <Button variant="ghost" onClick={close}>
+                                    Close
+                                </Button>
+                            </div>
+                        </>
+                    )}
+                </Sheet>
+            )}
 
             {manager > 0n && (
                 <button
@@ -281,6 +429,15 @@ export function Home({
         </div>
     );
 }
+
+const TIER_CARD =
+    "flex min-w-0 flex-col items-start gap-1.5 rounded-[18px] border border-[var(--line)] bg-[var(--card)] p-3.5";
+
+const TierName = ({ pool }: { pool: PoolKey }) => (
+    <span className="rounded-full bg-current/15 px-2.5 py-0.5 text-xs font-semibold">
+        {POOL_LABEL[pool]}
+    </span>
+);
 
 // "+0.71%" or, given dollars, "+$85.20"; each keeps its own sign.
 const signed = (ret: number, usd: bigint | null) => {
