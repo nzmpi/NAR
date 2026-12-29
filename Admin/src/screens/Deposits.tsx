@@ -25,10 +25,12 @@ import {
     Onchain,
     PAGE,
     ShowMore,
+    StaleTotal,
     TotalField,
     UserLink,
     matchesUser,
     useCopy,
+    useFundTotal,
 } from "../components/ui";
 
 export const NEEDS_ACTION = ["transfer_detected", "ready_to_activate"];
@@ -509,14 +511,18 @@ function ActivatePanel({
     onCancel: () => void;
 }) {
     const nav = pools?.totalAssetsUsd;
-    const [total, setTotal] = useState(nav ? formatExact(nav, 6) : "");
+    const fund = useFundTotal(nav, nav ? formatExact(nav, 6) : "");
+    const { total } = fund;
     const { value: t6, big } = checkTotal(total, nav ?? 0n);
     const go = useAction({
         mutationFn: (_, key) =>
             api(`/admin/deposits/${d.intent.id}/activate`, {
                 method: "POST",
                 key,
-                body: { reportedTotalUsd: t6!.toString() },
+                body: {
+                    reportedTotalUsd: t6!.toString(),
+                    lastTotalUsd: fund.base,
+                },
             }),
         onSuccess: onDone,
     });
@@ -525,9 +531,12 @@ function ActivatePanel({
             <TotalField
                 label="Total managed funds, excluding this deposit (USD)"
                 total={total}
-                onChange={setTotal}
+                onChange={fund.type}
                 pools={pools}
             />
+            {fund.changed && (
+                <StaleTotal nav={nav!} onConfirm={() => fund.start(total)} />
+            )}
             {big && (
                 <div role="alert">
                     <Warn>
@@ -541,6 +550,7 @@ function ActivatePanel({
             <div className="flex flex-wrap gap-2">
                 {big && (
                     <Button
+                        disabled={!fund.ready}
                         onClick={() => {
                             location.hash = `settlement?total=${formatExact(t6!, 6)}`;
                         }}
@@ -550,7 +560,7 @@ function ActivatePanel({
                 )}
                 <Button
                     variant={big ? "ghost" : "primary"}
-                    disabled={t6 === null || big || go.isPending}
+                    disabled={t6 === null || big || !fund.ready || go.isPending}
                     onClick={() => go.mutate()}
                 >
                     {go.isPending ? "Activating…" : "Activate deposit"}

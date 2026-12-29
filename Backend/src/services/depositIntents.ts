@@ -518,6 +518,7 @@ export function activateDeposit(
         adminId: string;
         reportedTotalUsd: bigint;
         confirmLargeMove?: boolean;
+        lastTotalUsd?: bigint;
         now?: Date;
     },
 ) {
@@ -553,6 +554,7 @@ export function activateDeposit(
             kind: "pre_action",
             note: `deposit ${intent.id}`,
             confirmLargeMove: i.confirmLargeMove,
+            lastTotalUsd: i.lastTotalUsd,
             now: i.now,
         });
         const now = settled.now;

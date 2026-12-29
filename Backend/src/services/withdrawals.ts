@@ -553,6 +553,7 @@ export function lockWithdrawal(
         adminId: string;
         reportedTotalUsd: bigint;
         confirmLargeMove?: boolean;
+        lastTotalUsd?: bigint;
         now?: Date;
     },
 ) {
@@ -580,6 +581,7 @@ export function lockWithdrawal(
             kind: "pre_action",
             note: `withdrawal ${w.id}`,
             confirmLargeMove: i.confirmLargeMove,
+            lastTotalUsd: i.lastTotalUsd,
             now: i.now,
         });
         const now = settled.now;

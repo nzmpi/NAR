@@ -85,6 +85,42 @@ export function InTransit({ pools }: { pools?: AdminPools }) {
     return <Warn>Leave out if still in the treasury: {parts.join(", ")}.</Warn>;
 }
 
+// The total an admin types and the recorded total (nav) it was based on. If the
+// recorded one changes meanwhile, `ready` is false until the admin confirms.
+export function useFundTotal(nav: string | undefined, initial = "") {
+    const [s, set] = useState({ total: initial, base: nav });
+    return {
+        ...s,
+        ready: nav !== undefined && s.base === nav,
+        changed: s.total !== "" && nav !== undefined && s.base !== nav,
+        // Typing keeps the old base, or the warning would vanish mid-number.
+        type: (total: string) =>
+            set({ total, base: s.total === "" ? nav : s.base }),
+        // The number is right for the total recorded now.
+        start: (total: string) => set({ total, base: nav }),
+    };
+}
+
+export function StaleTotal({
+    nav,
+    onConfirm,
+}: {
+    nav: string;
+    onConfirm: () => void;
+}) {
+    return (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+            <Warn>
+                The last recorded total is now ${fmtUsd(nav)}. Check your
+                number.
+            </Warn>
+            <Button variant="ghost" onClick={onConfirm}>
+                My number is correct
+            </Button>
+        </div>
+    );
+}
+
 export function TotalField({
     label,
     total,

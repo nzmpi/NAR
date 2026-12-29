@@ -44,6 +44,9 @@ export interface SettleOptions {
     kind?: "manual" | "pre_action";
     // Required when the reported total moves NAV by more than LARGE_MOVE_BPS.
     confirmLargeMove?: boolean;
+    // The recorded total the admin saw when entering theirs. If another action
+    // changed it since, the entered one would book a false profit or loss.
+    lastTotalUsd?: bigint;
     now?: Date; // server time; injectable for tests only
 }
 
@@ -101,6 +104,12 @@ export async function settleInTx(
         throw new AppError("Settlement cannot be backdated", 409, "backdated");
 
     const prevTotal = totalAssets(before);
+    if (o.lastTotalUsd !== undefined && o.lastTotalUsd !== prevTotal)
+        throw new AppError(
+            "The recorded total has changed since you entered yours. Check your number, then try again.",
+            409,
+            "stale_total",
+        );
     const move = o.reportedTotalUsd - prevTotal;
     if (
         !o.confirmLargeMove &&

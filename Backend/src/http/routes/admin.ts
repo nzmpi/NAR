@@ -82,6 +82,8 @@ const statusQuery = z.object({
 
 const settlementBody = z.object({
     reportedTotalUsd: big,
+    // Optional so an Admin build from before this check keeps working.
+    lastTotalUsd: big.optional(),
     bonuses: z
         .array(z.object({ lotId: uuid, amountUsd: big }))
         .max(100)
@@ -336,7 +338,9 @@ export async function adminRoutes(app: FastifyInstance) {
         auth,
         once(200, async (req) => {
             const { id } = idParam.parse(req.params);
-            const b = z.object({ reportedTotalUsd: big }).parse(req.body);
+            const b = settlementBody
+                .pick({ reportedTotalUsd: true, lastTotalUsd: true })
+                .parse(req.body);
             const [i] = await db
                 .select({ userId: depositIntents.userId })
                 .from(depositIntents)
@@ -346,6 +350,7 @@ export async function adminRoutes(app: FastifyInstance) {
                 intentId: id,
                 adminId: req.admin!.id,
                 reportedTotalUsd: b.reportedTotalUsd,
+                lastTotalUsd: b.lastTotalUsd,
             });
             if (i)
                 void notifyUser(
@@ -376,10 +381,11 @@ export async function adminRoutes(app: FastifyInstance) {
             const { id } = idParam.parse(req.params);
             // The lock settles at the operator's current total, then fixes the
             // amount to send.
-            const b = z
-                .object({
-                    reportedTotalUsd: big,
-                    confirmLargeMove: z.boolean().optional(),
+            const b = settlementBody
+                .pick({
+                    reportedTotalUsd: true,
+                    lastTotalUsd: true,
+                    confirmLargeMove: true,
                 })
                 .parse(req.body);
             const r = await lockWithdrawal(db, {
@@ -387,6 +393,7 @@ export async function adminRoutes(app: FastifyInstance) {
                 adminId: req.admin!.id,
                 reportedTotalUsd: b.reportedTotalUsd,
                 confirmLargeMove: b.confirmLargeMove,
+                lastTotalUsd: b.lastTotalUsd,
             });
             if (r.awaitingUser)
                 void notifyUser(
