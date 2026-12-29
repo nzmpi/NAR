@@ -1,8 +1,14 @@
 // The Telegram message a user gets when a settlement moves an ended lock to
-// Liquid: once per lock, right dates, and what this lock earned.
+// Liquid: one per user and settlement, right dates, and what each
+// lock earned.
 import { asc, eq } from "drizzle-orm";
 import { previewSettlement, settleManual } from "../src/services/settlement.js";
 import { requestRelock } from "../src/services/relocks.js";
+import {
+    lockWithdrawal,
+    rejectWithdrawal,
+    requestWithdrawal,
+} from "../src/services/withdrawals.js";
 import { U, day, ok, setup } from "./lib/harness.js";
 
 const h = await setup();
@@ -126,5 +132,151 @@ const [loss] = await texts(bob.id);
 ok(/ and lost \d+\.\d\d USD\./.test(loss), "a loss is reported as a loss");
 
 await h.checkInvariants("lock ended");
+
+// Half of a lock is withdrawn early. Its gain still counts, and money returned
+// by a rejection after the lock ended sends no second message.
+for (const relocked of [false, true]) {
+    const h = await setup();
+    const { db, s, alice, admin } = h;
+    const label = relocked ? "relocked" : "deposited";
+    const settle = async (change: bigint, d: number) =>
+        settleManual(db, {
+            adminId: admin.id,
+            reportedTotalUsd: (await h.totalNav()) + change,
+            confirmLargeMove: true,
+            now: day(d),
+        });
+    await h.deposit(
+        "mgr",
+        10_000n * U,
+        [{ poolKey: "manager", bps: 10_000 }],
+        0n,
+        day(0),
+    );
+    await h.deposit(
+        "alice",
+        1_000n * U,
+        [{ poolKey: relocked ? "liquid" : "lock_1m", bps: 10_000 }],
+        10_000n * U,
+        day(0),
+    );
+    if (relocked) {
+        await requestRelock(db, {
+            userId: alice.id,
+            items: [
+                {
+                    lotId: (await h.openLots(alice.id))[0].id,
+                    targetPoolKey: "lock_1m",
+                    max: true,
+                },
+            ],
+            now: day(0),
+        });
+        await settle(0n, 0);
+    }
+    await settle(100n * U, 28);
+    const [lot] = await h.openLots(alice.id);
+    const w = await requestWithdrawal(db, {
+        userId: alice.id,
+        assetId: h.usdc.id,
+        destinationAddress: "0x" + "1".repeat(40),
+        amountUsd: 500n * U,
+        lockSelections: [{ lotId: lot.id, grossUsd: 500n * U }],
+        now: day(28),
+    });
+    await lockWithdrawal(db, {
+        withdrawalId: w.withdrawalId,
+        adminId: admin.id,
+        reportedTotalUsd: await h.totalNav(),
+        now: day(28),
+    });
+    await settle(0n, 32);
+    const messages = async () =>
+        (
+            await db
+                .select({ text: s.notificationOutbox.text })
+                .from(s.notificationOutbox)
+                .where(eq(s.notificationOutbox.userId, alice.id))
+        ).map((x) => x.text);
+    const [m] = await messages();
+    const left = BigInt(
+        m.match(/ended\. (\d+\.\d\d) USD/)![1].replace(".", ""),
+    );
+    const earned = BigInt(
+        m.match(/earned (\d+\.\d\d) USD/)![1].replace(".", ""),
+    );
+    const diff = left + 50_000n - 100_000n - earned;
+    ok(
+        earned > 0n && diff >= -1n && diff <= 1n,
+        `${label}: gain on the withdrawn half counts`,
+    );
+    await rejectWithdrawal(db, {
+        withdrawalId: w.withdrawalId,
+        adminId: admin.id,
+        reason: "x",
+        now: day(33),
+    });
+    await settle(0n, 34);
+    const open = await h.openLots(alice.id);
+    ok(
+        open.every((l) => l.key === "liquid") &&
+            (await messages()).length === 1,
+        `${label}: returned money moves without a second message`,
+    );
+    const principal = open.reduce((t, l) => t + l.principal, 0n);
+    ok(
+        principal <= 1_010n * U,
+        `${label}: returned money does not count principal twice`,
+    );
+    await h.checkInvariants(label);
+}
+
+// Several locks of one user in one settlement: one message, other users apart.
+// Bob's lock earned nothing.
+{
+    const h = await setup();
+    const { db, s, alice, bob, admin } = h;
+    await h.deposit(
+        "mgr",
+        10_000n * U,
+        [{ poolKey: "manager", bps: 10_000 }],
+        0n,
+        day(0),
+    );
+    const lock = async (who: "alice" | "bob", d: number) =>
+        h.deposit(
+            who,
+            1_000n * U,
+            [{ poolKey: "lock_1m", bps: 10_000 }],
+            await h.totalNav(),
+            day(d),
+        );
+    await lock("alice", 0);
+    await lock("alice", 1);
+    await lock("bob", 2);
+    await settleManual(db, {
+        adminId: admin.id,
+        reportedTotalUsd: await h.totalNav(),
+        now: day(40),
+    });
+    const all = await db.select().from(s.notificationOutbox);
+    const of = (id: string) =>
+        all.filter((x) => x.userId === id).map((x) => x.text);
+    ok(
+        all.length === 2 && of(alice.id).length === 1,
+        "two locks of one user give one message",
+    );
+    const lines = of(alice.id)[0].split("\n");
+    ok(
+        lines[0].startsWith("2 of your locks have ended. ") &&
+            lines[2].startsWith("• 1-month lock, 1 Jan 2026 to 1 Feb 2026: ") &&
+            lines[3].startsWith("• 1-month lock, 2 Jan 2026 to 2 Feb 2026: "),
+        "the message lists both locks, oldest first",
+    );
+    ok(
+        of(bob.id)[0].includes(" and earned 0.00 USD."),
+        "a lock without earnings says 0.00",
+    );
+}
 console.log("lock ended ok");
 process.exit(0);

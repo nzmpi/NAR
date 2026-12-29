@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { drainOutbox, enqueueNotification } from "./outbox.js";
+import { drainAll, enqueueNotification } from "./outbox.js";
 
 type Log = { error: (...a: unknown[]) => void };
 
@@ -18,5 +18,5 @@ export async function notifyUser(userId: string, text: string, log: Log) {
 // Delivers queued messages without waiting for the worker, which runs hourly
 // so the free Neon compute can sleep.
 export function sendQueued(log: Log) {
-    void drainOutbox(log).catch((e) => log.error(e));
+    void drainAll(log).catch((e) => log.error(e));
 }
