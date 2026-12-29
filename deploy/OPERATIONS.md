@@ -86,7 +86,7 @@ To refuse a withdrawal, reject it **before** paying. The user sees your reason.
 A transfer lands in **Transfers** when it fits no open request, or more than one.
 
 - **One request fits:** choose it and press **Match**.
-- **No open request** (it expired, or was never made): ask the user in Support chats to create a new deposit for the same vault, token, network and amount, and **not** to send money again. Then match it. Under 50 USD they cannot create one, so return the money by hand.
+- **No open request** (it expired, or was never made): ask the user in Support chats to create a new deposit for the same vault, token, network and amount, and **not** to send money again. Then match it. Under 50 USD they cannot create one, so return the money by hand. The transfer stays in the list after that, so write down its hash to avoid returning it twice.
 - **The user paid but nothing shows:** press **Check vaults**. If it is still missing, get the transaction hash and use "Add a transfer by transaction hash".
 
 ## Wrong token or network
@@ -106,7 +106,7 @@ Never add a token in **Setup** just to recover it: users could then deposit it.
 
 | What happened | What to do |
 |---|---|
-| **Wrong total recorded** | Stop: no locks, activations, settlements **or payments**. Don't pay or reject a withdrawal locked with or after the wrong total until the owner decides. Entering the right total next does not fully reverse it, because profits and losses are shared out differently. Restoring a backup loses everything recorded after it. |
+| **Wrong total recorded** | Stop: no locks, activations, settlements **or payments**. Tell the owner. Don't pay or reject a withdrawal locked with or after the wrong total until the owner decides. Entering the right total next does not fully reverse it, because profits and losses are shared out differently. Restoring a backup loses everything recorded after it. |
 | **Payment sent to the wrong address** | Don't reject the withdrawal. Save the hash and tell the owner. |
 | **A user's Telegram account was taken over** | Block them in **Users**. Reject their withdrawals that are not paid yet. Unblock only after you have confirmed who they are outside Telegram. The attacker's payout address stays in their saved addresses: tell them not to use addresses they don't recognise, and confirm the address with them before you pay their next withdrawal. |
 | **An admin's Telegram account or device was compromised** | Secure the Telegram account first, then press **Sign out** in Admin on a safe device: it ends every session of that admin. If the Telegram account is not safe yet, stop everything (below). Check **Audit** for actions you did not take. |
