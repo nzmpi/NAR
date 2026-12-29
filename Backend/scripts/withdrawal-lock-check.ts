@@ -205,11 +205,21 @@ async function fresh() {
         }),
         "locked (no new terms): user cannot cancel",
     );
-    await rejectWithdrawal(t.h.db, {
-        withdrawalId: w.withdrawalId,
-        adminId: t.h.admin.id,
-        reason: "test",
-    });
+    // The admin's list was from before the lock: no paid-twice warning was shown.
+    const reject = (locked?: boolean) =>
+        rejectWithdrawal(t.h.db, {
+            withdrawalId: w.withdrawalId,
+            adminId: t.h.admin.id,
+            reason: "test",
+            locked,
+        });
+    const e = await reject(false).catch((x) => x);
+    ok(e?.code === "locked", "reject seen as unlocked: refused after a lock");
+    ok(
+        (await t.row(w.withdrawalId)).status === "pending",
+        "refused reject changes nothing",
+    );
+    await reject(true);
     ok(near(await t.aliceValue(), 995n * U), "reject after lock returns value");
     ok(
         (await t.h.totalNav()) === 10_945n * U,

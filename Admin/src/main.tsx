@@ -11,10 +11,13 @@ import "./index.css";
 
 const qc = new QueryClient({
     mutationCache: new MutationCache({
-        // Another admin changed the total: load it, so StaleTotal can show it.
+        // Another admin got there first: load what they changed.
         onError: (e) => {
-            if (e instanceof ApiError && e.code === "stale_total")
+            if (!(e instanceof ApiError)) return;
+            if (e.code === "stale_total")
                 qc.invalidateQueries({ queryKey: ["admin-pools"] });
+            if (e.code === "locked")
+                qc.invalidateQueries({ queryKey: ["admin-withdrawals"] });
         },
     }),
     defaultOptions: {

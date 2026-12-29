@@ -349,8 +349,7 @@ export async function adminRoutes(app: FastifyInstance) {
             const r = await activateDeposit(db, {
                 intentId: id,
                 adminId: req.admin!.id,
-                reportedTotalUsd: b.reportedTotalUsd,
-                lastTotalUsd: b.lastTotalUsd,
+                ...b,
             });
             if (i)
                 void notifyUser(
@@ -391,9 +390,7 @@ export async function adminRoutes(app: FastifyInstance) {
             const r = await lockWithdrawal(db, {
                 withdrawalId: id,
                 adminId: req.admin!.id,
-                reportedTotalUsd: b.reportedTotalUsd,
-                confirmLargeMove: b.confirmLargeMove,
-                lastTotalUsd: b.lastTotalUsd,
+                ...b,
             });
             if (r.awaitingUser)
                 void notifyUser(
@@ -423,12 +420,15 @@ export async function adminRoutes(app: FastifyInstance) {
         once(204, async (req) => {
             const { id } = idParam.parse(req.params);
             const b = z
-                .object({ reason: z.string().min(1).max(500) })
+                .object({
+                    reason: z.string().min(1).max(500),
+                    locked: z.boolean().optional(),
+                })
                 .parse(req.body);
             await rejectWithdrawal(db, {
                 withdrawalId: id,
                 adminId: req.admin!.id,
-                reason: b.reason,
+                ...b,
             });
             const [w] = await db
                 .select({ userId: withdrawals.userId })

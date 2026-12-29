@@ -35,7 +35,7 @@ Settlement, deposit activation and withdrawal locking all ask for the total valu
    2. Press **Review**. Check the profit or loss, each pool, ended locks and relocks.
    3. Press **Confirm**. This also moves ended locks to Liquid and applies queued relocks.
 4. Work through **Withdrawals**, then **Deposits**, then **Transfers** (below). If the fund's value has not changed since the settlement, keep the prefilled total.
-   - If another action changed the recorded total after you entered yours, Admin says so and does not submit. If the fund's value has not changed, press **Cancel** and open the panel again. Otherwise work out the total again, correct it if needed, then press **My number is correct**.
+   - If another action changed the recorded total after you entered yours, Admin says so and does not submit. If you had not edited the prefilled total and the fund's value has not changed, press **Use $…** to take the new one. Otherwise work out the total again, correct it if needed, then press **My number is correct**.
    - With an unchanged value, **Change** must show $0. If it doesn't, reload the page and open the panel again.
 5. Answer **Support chats** and **Access requests**. Approve only people you know. A rejected person can ask again after 30 days.
 
@@ -79,7 +79,7 @@ There is no promised payment time. Pay as soon as the money is available, and te
 | "That transaction does not send this withdrawal's token to its address" | Wrong hash, token, network or address. Check the transaction on the explorer. If the money went to the wrong place, tell the owner. |
 | "That transaction is already recorded for another withdrawal" | Every withdrawal needs its own payment. Find the right hash. |
 
-To refuse a withdrawal, reject it **before** paying. The user sees your reason. If it is locked, Admin asks you to confirm that no payment was sent: check the treasury's transactions first.
+To refuse a withdrawal, reject it **before** paying. The user sees your reason. If it is locked, Admin asks you to confirm that no payment was sent: check the treasury's transactions first. If another admin locked it meanwhile, the reject is refused and the list refreshes: check for a payment before you try again.
 
 ## Unmatched transfers
 

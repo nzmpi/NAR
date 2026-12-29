@@ -5,7 +5,7 @@ import type {
     ReactNode,
     SelectHTMLAttributes,
 } from "react";
-import { checkTotal, fmtUsd, signedPct } from "../lib/money";
+import { checkTotal, fmtUsd, formatExact, signedPct } from "../lib/money";
 import type { AdminPools } from "../lib/types";
 
 export const Card = ({
@@ -85,27 +85,38 @@ export function InTransit({ pools }: { pools?: AdminPools }) {
     return <Warn>Leave out if still in the treasury: {parts.join(", ")}.</Warn>;
 }
 
-// The total an admin types and the recorded total (nav) it was based on. If the
+// The fund total in a form and the recorded total (nav) it was based on. If the
 // recorded one changes meanwhile, `ready` is false until the admin confirms.
-export function useFundTotal(nav: string | undefined, initial = "") {
-    const [s, set] = useState({ total: initial, base: nav });
+// Starts with nav filled in, unless `typed` gives a number the admin entered.
+export function useFundTotal(nav: string | undefined, typed?: string) {
+    const filled = {
+        total: nav ? formatExact(nav, 6) : "",
+        base: nav,
+        typed: false,
+    };
+    const [s, set] = useState(
+        typed === undefined ? filled : { total: typed, base: nav, typed: true },
+    );
     return {
         ...s,
         ready: nav !== undefined && s.base === nav,
         changed: s.total !== "" && nav !== undefined && s.base !== nav,
         // Typing keeps the old base, or the warning would vanish mid-number.
         type: (total: string) =>
-            set({ total, base: s.total === "" ? nav : s.base }),
-        // The number is right for the total recorded now.
-        start: (total: string) => set({ total, base: nav }),
+            set({ total, base: s.total === "" ? nav : s.base, typed: true }),
+        prefill: () => set(filled),
+        // Never replaces a number the admin typed.
+        confirm: () => set(s.typed ? { ...s, base: nav } : filled),
     };
 }
 
 export function StaleTotal({
     nav,
+    typed,
     onConfirm,
 }: {
     nav: string;
+    typed: boolean;
     onConfirm: () => void;
 }) {
     return (
@@ -115,7 +126,7 @@ export function StaleTotal({
                 number.
             </Warn>
             <Button variant="ghost" onClick={onConfirm}>
-                My number is correct
+                {typed ? "My number is correct" : `Use $${fmtUsd(nav)}`}
             </Button>
         </div>
     );

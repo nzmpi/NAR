@@ -511,7 +511,7 @@ function ActivatePanel({
     onCancel: () => void;
 }) {
     const nav = pools?.totalAssetsUsd;
-    const fund = useFundTotal(nav, nav ? formatExact(nav, 6) : "");
+    const fund = useFundTotal(nav);
     const { total } = fund;
     const { value: t6, big } = checkTotal(total, nav ?? 0n);
     const go = useAction({
@@ -535,7 +535,14 @@ function ActivatePanel({
                 pools={pools}
             />
             {fund.changed && (
-                <StaleTotal nav={nav!} onConfirm={() => fund.start(total)} />
+                <StaleTotal
+                    nav={nav!}
+                    typed={fund.typed}
+                    onConfirm={() => {
+                        fund.confirm();
+                        go.reset();
+                    }}
+                />
             )}
             {big && (
                 <div role="alert">

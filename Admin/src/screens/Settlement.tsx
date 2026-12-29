@@ -96,7 +96,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                 body: body(reportedTotalUsd),
             }),
         onSuccess: () => {
-            fund.start("");
+            fund.type("");
             setPreset(null);
             setNote("");
             setChecked(false);
@@ -167,8 +167,13 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                 {fund.changed && (
                     <StaleTotal
                         nav={nav!}
+                        typed={fund.typed}
                         onConfirm={() => {
-                            fund.start(value);
+                            fund.confirm();
+                            // The body changes, so a retry needs a new key.
+                            run.rekey();
+                            run.reset();
+                            preview.reset();
                             setConfirm(false);
                             setChecked(false);
                         }}

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, useAction } from "../lib/api";
+import { ApiError, api, useAction } from "../lib/api";
 import { useHashTab } from "../lib/hash";
 import { checkTotal, fmtUsd, formatExact } from "../lib/money";
 import type { AdminChain, AdminPools, AdminWithdrawal } from "../lib/types";
@@ -52,6 +52,8 @@ export function Withdrawals() {
     const [filter, setFilter] = useHashTab(FILTERS);
     const [limit, setLimit] = useState(PAGE);
     const [search, setSearch] = useState("");
+    // Kept here: a refused reject moves its row to another group, which resets it.
+    const [refused, setRefused] = useState<{ id: string; error: unknown }>();
     const q = useQuery(listQuery(filter, limit));
     const counts = useQueries({
         queries: COUNTED.map((f) => ({
@@ -87,6 +89,12 @@ export function Withdrawals() {
                     `chain ${r.chainId}`
                 }
                 badge={filter !== "pending"}
+                refused={
+                    refused?.id === r.withdrawal.id ? refused.error : undefined
+                }
+                onRefused={(error) =>
+                    setRefused({ id: r.withdrawal.id, error })
+                }
             />
         </div>
     );
@@ -230,11 +238,15 @@ function Row({
     pools,
     chain,
     badge,
+    refused,
+    onRefused,
 }: {
     r: AdminWithdrawal;
     pools?: AdminPools;
     chain: string;
     badge: boolean;
+    refused: unknown;
+    onRefused: (error: unknown) => void;
 }) {
     const nav = pools?.totalAssetsUsd;
     const qc = useQueryClient();
@@ -280,7 +292,10 @@ function Row({
             api("/admin/withdrawals/" + w.id + "/reject", {
                 method: "POST",
                 key,
-                body: { reason: reason.trim() },
+                body: { reason: reason.trim(), locked: !!w.lockedAt },
+            }).catch((e) => {
+                if (e instanceof ApiError && e.code === "locked") onRefused(e);
+                throw e;
             }),
         onSuccess: done,
     });
@@ -316,7 +331,8 @@ function Row({
                             variant="ghost"
                             onClick={() => {
                                 // Prefill from the total now, not from when the card first rendered (#69).
-                                fund.start(nav ? formatExact(nav, 6) : "");
+                                fund.prefill();
+                                lock.reset();
                                 setChecked(false);
                                 setMode("lock");
                             }}
@@ -337,6 +353,8 @@ function Row({
                             variant="danger"
                             onClick={() => {
                                 setUnpaid(false);
+                                reject.reset();
+                                onRefused(undefined);
                                 setMode("reject");
                             }}
                         >
@@ -381,6 +399,7 @@ function Row({
                 </div>
             )}
 
+            {mode !== "reject" && <ErrorText error={refused} />}
             {mode === "lock" && (
                 <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
                     <TotalField
@@ -395,8 +414,10 @@ function Row({
                     {fund.changed && (
                         <StaleTotal
                             nav={nav!}
+                            typed={fund.typed}
                             onConfirm={() => {
-                                fund.start(total);
+                                fund.confirm();
+                                lock.reset();
                                 setChecked(false);
                             }}
                         />
