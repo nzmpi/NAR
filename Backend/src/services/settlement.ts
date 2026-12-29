@@ -29,6 +29,7 @@ import { postLedger, type LedgerLine } from "./ledger.js";
 import { loadPoolsForUpdate, savePools, type PoolIds } from "./poolStore.js";
 import { fromSeconds, toSeconds } from "./time.js";
 import type { Database, Tx } from "./types.js";
+import { notifyLockEnded } from "./lockEnded.js";
 import { applyPendingRelocks } from "./relocks.js";
 import { snapshotBalances } from "./history.js";
 
@@ -420,6 +421,7 @@ export async function settleInTx(
                     },
                 ],
             });
+            await notifyLockEnded(tx, lot, key, r.usd);
             converted.push(lot.id);
         }
     }
