@@ -25,7 +25,24 @@ interface IFactory {
      * @param salt - The salt of the vault
      */
     event VaultCreated(address indexed vault, bytes32 indexed salt);
+    /**
+     * @notice Emitted when tokens are transferred out of a vault
+     * @param vault - The address of the vault
+     * @param to - The address the tokens are transferred to
+     * @param tokens - The transferred tokens
+     * @param amounts - The requested amounts
+     */
+    event TokensTransferred(address indexed vault, address indexed to, address[] tokens, uint256[] amounts);
+    /**
+     * @notice Emitted when native tokens are transferred out of a vault
+     * @param vault - The address of the vault
+     * @param to - The address the tokens are transferred to
+     * @param amount - The transferred amount
+     */
+    event NativeTransferred(address indexed vault, address indexed to, uint256 amount);
 
+    /// @notice The recipient is the Factory or one of its vaults
+    error InvalidRecipient(address to);
     error NotOwner();
     error NotPendingOwner(address pendingOwner);
     error VaultDoesNotExist();

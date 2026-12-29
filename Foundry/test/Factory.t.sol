@@ -33,13 +33,19 @@ contract FactoryTest is Test {
     }
 
     function test_setUp() public view {
+        // Every vault address depends on these bytes. If this fails, undo the change; don't update the hash.
+        assertEq(
+            keccak256(type(Vault).creationCode),
+            0xff9315affcd031a2c113f68aa58b23eb1ef901103ca6b07d4df31b3452385b3e,
+            "Vault bytecode changed"
+        );
         assertEq(factory.getOwner(), user1, "Wrong factory owner");
         bytes32 slot = keccak256(abi.encode(uint256(keccak256("nar.storage.factory")) - 1)) & ~bytes32(uint256(0xff));
         bytes32 value = vm.load(address(factory), slot);
         assertEq(value, bytes32(abi.encode(user1)), "Wrong factory storage value");
         assertEq(vm.load(address(factory), bytes32(0)), bytes32(0), "Wrong factory storage value at 0");
         assertEq(factory.getPendingOwner(), address(0), "Wrong pending factory owner");
-        assertEq(factory.getVersion(), "1.0.0", "Wrong factory version");
+        assertEq(factory.getVersion(), "1.1.0", "Wrong factory version");
     }
 
     function test_deploy() public {
@@ -73,6 +79,13 @@ contract FactoryTest is Test {
         factory.deployAndTransfer(salt, user2, tokens, amounts);
 
         vm.startPrank(user1);
+        // Its own vault is refused too, and the failed call leaves no vault behind.
+        vm.expectRevert(abi.encodeWithSelector(IFactory.InvalidRecipient.selector, expectedAddress));
+        factory.deployAndTransfer(salt, expectedAddress, tokens, amounts);
+        assertEq(factory.getVault(salt), address(0), "Vault left after a revert");
+
+        vm.expectEmit(true, true, true, true, address(factory));
+        emit IFactory.TokensTransferred(expectedAddress, user2, tokens, amounts);
         address vault = factory.deployAndTransfer(salt, user2, tokens, amounts);
         assertEq(vault, expectedAddress, "Wrong vault address");
         assertEq(token.balanceOf(vault), vaultBalanceBefore - amounts[0], "Wrong vault balance after");
@@ -93,6 +106,8 @@ contract FactoryTest is Test {
         factory.transfer(expectedAddress, user2, tokens, amounts);
 
         address vault = factory.deploy(salt);
+        vm.expectEmit(true, true, true, true, address(factory));
+        emit IFactory.TokensTransferred(vault, user2, tokens, amounts);
         factory.transfer(vault, user2, tokens, amounts);
 
         assertEq(token.balanceOf(vault), vaultBalanceBefore - amounts[0], "Wrong vault balance after");
@@ -111,11 +126,72 @@ contract FactoryTest is Test {
         factory.transferNative(expectedAddress, user2);
 
         address vault = factory.deploy(salt);
+        vm.expectEmit(true, true, true, true, address(factory));
+        emit IFactory.NativeTransferred(vault, user2, 10 ether);
         factory.transferNative(vault, user2);
 
         assertEq(vault.balance, 0, "Wrong vault balance after");
         assertEq(user2.balance, 10 ether, "Wrong user2 balance after");
         vm.stopPrank();
+    }
+
+    function test_badRecipients() public {
+        vm.startPrank(user1);
+        address vault = factory.deploy(salt);
+        address otherVault = factory.deploy(keccak256("other salt"));
+
+        address[4] memory bad = [address(0), address(factory), vault, otherVault];
+        for (uint256 i; i < bad.length; ++i) {
+            bytes memory err = bad[i] == address(0)
+                ? abi.encodeWithSelector(IFactory.ZeroAddress.selector)
+                : abi.encodeWithSelector(IFactory.InvalidRecipient.selector, bad[i]);
+            vm.expectRevert(err);
+            factory.transfer(vault, bad[i], tokens, amounts);
+            vm.expectRevert(err);
+            factory.transferNative(vault, bad[i]);
+            vm.expectRevert(err);
+            factory.deployAndTransfer(keccak256("new salt"), bad[i], tokens, amounts);
+        }
+        vm.stopPrank();
+    }
+
+    function test_upgrade() public {
+        ProxyBase proxy = ProxyBase(payable(address(factory)));
+        vm.prank(user1);
+        address vault = factory.deploy(salt);
+        token.transfer(vault, 5 ether);
+        address newImpl = address(new Factory());
+
+        address[2] memory notAdmin = [user1, user2];
+        for (uint256 i; i < notAdmin.length; ++i) {
+            vm.startPrank(notAdmin[i]);
+            vm.expectRevert(ProxyBase.NotProxyAdmin.selector);
+            proxy.changeImplementation(newImpl, "");
+            vm.expectRevert(ProxyBase.NotProxyAdmin.selector);
+            proxy.changeProxyAdmin(notAdmin[i]);
+            vm.stopPrank();
+        }
+
+        vm.prank(proxyAdmin);
+        proxy.changeImplementation(newImpl, "");
+        assertEq(proxy.getImplementation(), newImpl, "Wrong implementation");
+        assertEq(proxy.getProxyAdmin(), proxyAdmin, "Wrong proxy admin");
+        assertEq(factory.getOwner(), user1, "Wrong owner after upgrade");
+        assertEq(factory.getVault(salt), vault, "Wrong vault after upgrade");
+        assertEq(factory.getSalt(vault), salt, "Wrong salt after upgrade");
+        vm.prank(user1);
+        factory.transfer(vault, user2, tokens, amounts);
+        assertEq(token.balanceOf(user2), amounts[0], "Sweep failed after upgrade");
+
+        vm.prank(proxyAdmin);
+        proxy.changeProxyAdmin(user2);
+        assertEq(proxy.getProxyAdmin(), user2, "Wrong new proxy admin");
+    }
+
+    function test_refusesNative() public {
+        vm.deal(address(this), 1 ether);
+        (bool ok,) = address(factory).call{value: 1 ether}("");
+        assertFalse(ok, "Factory accepted native tokens");
     }
 
     function test_transferAndAcceptOwnership() public {

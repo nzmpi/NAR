@@ -3,6 +3,9 @@ src = "src"
 out = "out"
 libs = ["lib"]
 solc = "0.8.36"
+# Vault addresses depend on these: never change them.
+evm_version = "prague"
+optimizer = false
 ignored_warnings_from = ["lib/"]
 
 [fmt]
