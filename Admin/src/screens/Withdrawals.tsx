@@ -399,7 +399,7 @@ function Row({
                 </div>
             )}
 
-            {mode !== "reject" && <ErrorText error={refused} />}
+            {pending && mode !== "reject" && <ErrorText error={refused} />}
             {mode === "lock" && (
                 <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
                     <TotalField
