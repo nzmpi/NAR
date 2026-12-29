@@ -52,6 +52,24 @@ Sessions last 3 days without use and 10 days at most. A new IP (other Wi-Fi, VPN
    ```
    `migrate.js` skips migrations already applied, so running it with no new files is safe.
 
+## Upgrade the Factory
+
+Do this once per network. Vault addresses and existing vaults don't change, as long as `Vault.sol` and the compiler settings don't.
+
+1. Deploy the new implementation from `Foundry/`, with any funded wallet:
+   ```bash
+   forge create src/Factory.sol:Factory --rpc-url <RPC_URL> --account <KEYSTORE_NAME> --broadcast
+   ```
+2. From the **proxy admin**, call `changeImplementation(<new implementation>, 0x)` on the Factory proxy. Check the implementation address on the explorer before signing.
+3. Check the version and that the owner is still the same:
+   ```bash
+   cast call <FACTORY_ADDRESS> 'getVersion()(string)' --rpc-url <RPC_URL>
+   cast call <FACTORY_ADDRESS> 'getOwner()(address)' --rpc-url <RPC_URL>
+   ```
+4. Sweep one small deposit as a test.
+
+To go back, call `changeImplementation` with the previous implementation address.
+
 ## Backup and restore
 
 The `pg_dump` client must be the same major version as the server or newer. Neon's default is 17.

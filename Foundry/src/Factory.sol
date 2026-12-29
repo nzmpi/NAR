@@ -12,7 +12,7 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
  * @dev New versions must add new storage variables at the end of the current order!
  */
 contract Factory layout at erc7201("nar.storage.factory") is IFactory, Initializable {
-    string internal constant _VERSION = "1.0.0";
+    string internal constant _VERSION = "1.1.0";
 
     address internal _owner;
     address internal _pendingOwner;
@@ -50,9 +50,9 @@ contract Factory layout at erc7201("nar.storage.factory") is IFactory, Initializ
         onlyOwner
         returns (address)
     {
-        Vault vault = _deploy(salt);
-        vault.transfer(to, tokens, amounts);
-        return address(vault);
+        address vault = address(_deploy(salt));
+        _transfer(vault, to, tokens, amounts);
+        return vault;
     }
 
     /// @inheritdoc IFactory
@@ -61,12 +61,14 @@ contract Factory layout at erc7201("nar.storage.factory") is IFactory, Initializ
         onlyOwner
     {
         if (_salts[vault] == bytes32(0)) revert VaultDoesNotExist();
-        Vault(vault).transfer(to, tokens, amounts);
+        _transfer(vault, to, tokens, amounts);
     }
 
     /// @inheritdoc IFactory
     function transferNative(address vault, address to) external onlyOwner {
         if (_salts[vault] == bytes32(0)) revert VaultDoesNotExist();
+        _checkRecipient(to);
+        emit NativeTransferred(vault, to, vault.balance);
         Vault(vault).transferNative(to);
     }
 
@@ -126,5 +128,27 @@ contract Factory layout at erc7201("nar.storage.factory") is IFactory, Initializ
 
         emit VaultCreated(vault, _salt);
         return Vault(vault);
+    }
+
+    /**
+     * @notice Transfers tokens out of an existing vault
+     * @param _vault The address of the vault
+     * @param _to The recipient
+     * @param _tokens The tokens to transfer
+     * @param _amounts The amounts to transfer
+     */
+    function _transfer(address _vault, address _to, address[] calldata _tokens, uint256[] calldata _amounts) internal {
+        _checkRecipient(_to);
+        emit TokensTransferred(_vault, _to, _tokens, _amounts);
+        Vault(_vault).transfer(_to, _tokens, _amounts);
+    }
+
+    /**
+     * @notice Rejects recipients that would lose the funds or put them back in a vault
+     * @param _to The recipient
+     */
+    function _checkRecipient(address _to) internal view {
+        if (_to == address(0)) revert ZeroAddress();
+        if (_to == address(this) || _salts[_to] != bytes32(0)) revert InvalidRecipient(_to);
     }
 }
