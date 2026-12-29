@@ -33,6 +33,12 @@ contract FactoryTest is Test {
     }
 
     function test_setUp() public view {
+        // Every vault address depends on these bytes. If this fails, undo the change; don't update the hash.
+        assertEq(
+            keccak256(type(Vault).creationCode),
+            0xff9315affcd031a2c113f68aa58b23eb1ef901103ca6b07d4df31b3452385b3e,
+            "Vault bytecode changed"
+        );
         assertEq(factory.getOwner(), user1, "Wrong factory owner");
         bytes32 slot = keccak256(abi.encode(uint256(keccak256("nar.storage.factory")) - 1)) & ~bytes32(uint256(0xff));
         bytes32 value = vm.load(address(factory), slot);
@@ -147,6 +153,45 @@ contract FactoryTest is Test {
             factory.deployAndTransfer(keccak256("new salt"), bad[i], tokens, amounts);
         }
         vm.stopPrank();
+    }
+
+    function test_upgrade() public {
+        ProxyBase proxy = ProxyBase(payable(address(factory)));
+        vm.prank(user1);
+        address vault = factory.deploy(salt);
+        token.transfer(vault, 5 ether);
+        address newImpl = address(new Factory());
+
+        address[2] memory notAdmin = [user1, user2];
+        for (uint256 i; i < notAdmin.length; ++i) {
+            vm.startPrank(notAdmin[i]);
+            vm.expectRevert(ProxyBase.NotProxyAdmin.selector);
+            proxy.changeImplementation(newImpl, "");
+            vm.expectRevert(ProxyBase.NotProxyAdmin.selector);
+            proxy.changeProxyAdmin(notAdmin[i]);
+            vm.stopPrank();
+        }
+
+        vm.prank(proxyAdmin);
+        proxy.changeImplementation(newImpl, "");
+        assertEq(proxy.getImplementation(), newImpl, "Wrong implementation");
+        assertEq(proxy.getProxyAdmin(), proxyAdmin, "Wrong proxy admin");
+        assertEq(factory.getOwner(), user1, "Wrong owner after upgrade");
+        assertEq(factory.getVault(salt), vault, "Wrong vault after upgrade");
+        assertEq(factory.getSalt(vault), salt, "Wrong salt after upgrade");
+        vm.prank(user1);
+        factory.transfer(vault, user2, tokens, amounts);
+        assertEq(token.balanceOf(user2), amounts[0], "Sweep failed after upgrade");
+
+        vm.prank(proxyAdmin);
+        proxy.changeProxyAdmin(user2);
+        assertEq(proxy.getProxyAdmin(), user2, "Wrong new proxy admin");
+    }
+
+    function test_refusesNative() public {
+        vm.deal(address(this), 1 ether);
+        (bool ok,) = address(factory).call{value: 1 ether}("");
+        assertFalse(ok, "Factory accepted native tokens");
     }
 
     function test_transferAndAcceptOwnership() public {

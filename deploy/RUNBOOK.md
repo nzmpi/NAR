@@ -54,21 +54,52 @@ Sessions last 3 days without use and 10 days at most. A new IP (other Wi-Fi, VPN
 
 ## Upgrade the Factory
 
-Do this once per network. Vault addresses and existing vaults don't change, as long as `Vault.sol` and the compiler settings don't.
+Do this once per network. The Factory carries its own copy of the Vault code. If the build differs, new vaults get wrong addresses and money at the real addresses can get stuck, and rolling back does not fix it. Stop if any check below fails.
 
-1. Deploy the new implementation from `Foundry/`, with any funded wallet:
+1. On a clean checkout of `main`, with Foundry v1.5.1 and no `FOUNDRY_*` variables set, run in `Foundry/`:
+   ```bash
+   git submodule update --init --recursive
+   forge build
+   forge inspect src/Vault.sol:Vault bytecode | cast keccak
+   ```
+   The hash must equal `VAULT_CREATION_CODE_HASH` in the server's `.env`.
+2. Write down the current implementation address. You need it to go back.
+   ```bash
+   cast call <FACTORY_ADDRESS> 'getImplementation()(address)' --rpc-url <RPC_URL>
+   ```
+3. Deploy the new implementation, with any funded wallet:
    ```bash
    forge create src/Factory.sol:Factory --rpc-url <RPC_URL> --account <KEYSTORE_NAME> --broadcast
    ```
-2. From the **proxy admin**, call `changeImplementation(<new implementation>, 0x)` on the Factory proxy. Check the implementation address on the explorer before signing.
-3. Check the version and that the owner is still the same:
+4. A second person, on their own checkout, checks that these two print the same code:
    ```bash
+   cast code <NEW_IMPLEMENTATION> --rpc-url <RPC_URL>
+   forge inspect src/Factory.sol:Factory deployedBytecode
+   ```
+5. From the **proxy admin**, call `changeImplementation(<NEW_IMPLEMENTATION>, 0x)` on the Factory proxy.
+6. Check that the implementation is the new one, the version is right and the owner has not changed:
+   ```bash
+   cast call <FACTORY_ADDRESS> 'getImplementation()(address)' --rpc-url <RPC_URL>
    cast call <FACTORY_ADDRESS> 'getVersion()(string)' --rpc-url <RPC_URL>
    cast call <FACTORY_ADDRESS> 'getOwner()(address)' --rpc-url <RPC_URL>
    ```
-4. Sweep one small deposit as a test.
+7. Before any real deploy or sweep, simulate a vault that does not exist yet. This sends nothing. In `Backend/`, get a salt and its address for a made-up user ID:
+   ```bash
+   npx tsx scripts/vault-address.ts 00000000-0000-4000-8000-000000000001 0 <FACTORY_ADDRESS> ../Foundry/out/Vault.sol/Vault.json
+   ```
+   The Factory must return the same address for that salt:
+   ```bash
+   cast call <FACTORY_ADDRESS> 'deploy(bytes32)(address)' <SALT> --from <FACTORY_OWNER> --rpc-url <RPC_URL>
+   ```
+8. Sweep one small deposit from a vault that is not deployed yet.
 
-To go back, call `changeImplementation` with the previous implementation address.
+If a check after step 5 fails, deploy and sweep nothing. Go back with `changeImplementation(<OLD_IMPLEMENTATION>, 0x)`.
+
+## Same Factory address on a new network
+
+The address depends on the exact build of `Factory` and `ProxyBase`, both salts in `script/Factory.s.sol`, the first owner and the first proxy admin. Changing any of them gives another address, and so other vault addresses.
+
+At the mainnet launch, tag the commit (`git tag factory-mainnet`) and store the script's real addresses and salts with the Safe records, not in git. For another network later, deploy from that tag with the same values, then upgrade as above.
 
 ## Backup and restore
 

@@ -8,6 +8,7 @@ import {ERC1967Proxy, ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/
  * @author https://github.com/nzmpi
  * @notice A simple proxy contract
  * @dev Make sure the implementation doesn't have one of the 4 function selectors.
+ * @dev No receive function on purpose: plain native transfers reach the implementation, and the Factory refuses them.
  */
 contract ProxyBase is ERC1967Proxy {
     error NotProxyAdmin();
@@ -27,11 +28,6 @@ contract ProxyBase is ERC1967Proxy {
     constructor(address _impl, address _admin, bytes memory _initData) payable ERC1967Proxy(_impl, _initData) {
         ERC1967Utils.changeAdmin(_admin);
     }
-
-    /**
-     * @notice To remove the warning
-     */
-    receive() external payable {}
 
     /**
      * Change the proxy admin
