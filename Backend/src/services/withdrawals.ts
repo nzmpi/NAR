@@ -553,6 +553,7 @@ export function lockWithdrawal(
         adminId: string;
         reportedTotalUsd: bigint;
         confirmLargeMove?: boolean;
+        lastTotalUsd?: bigint;
         now?: Date;
     },
 ) {
@@ -580,6 +581,7 @@ export function lockWithdrawal(
             kind: "pre_action",
             note: `withdrawal ${w.id}`,
             confirmLargeMove: i.confirmLargeMove,
+            lastTotalUsd: i.lastTotalUsd,
             now: i.now,
         });
         const now = settled.now;
@@ -758,7 +760,14 @@ export function lockWithdrawal(
 // back to the user's lots.
 export function rejectWithdrawal(
     database: Database,
-    i: { withdrawalId: string; adminId: string; reason: string; now?: Date },
+    i: {
+        withdrawalId: string;
+        adminId: string;
+        reason: string;
+        // Whether the admin saw it as locked, so was warned about paying twice.
+        locked?: boolean;
+        now?: Date;
+    },
 ) {
     return database.transaction(async (tx) => {
         if (!i.reason.trim())
@@ -773,6 +782,12 @@ export function rejectWithdrawal(
         if (w.status !== "pending")
             throw new AppError("Withdrawal is not pending", 409, "bad_state");
         const now = i.now ?? new Date();
+        if (w.lockedAt && i.locked === false)
+            throw new AppError(
+                "This withdrawal has been locked since, so it may already be paid. Check for a payment before rejecting.",
+                409,
+                "locked",
+            );
         if (w.lockedAt) await returnLockedFunds(tx, w, i.adminId, now);
         else await releaseReservation(tx, w.id);
         await tx

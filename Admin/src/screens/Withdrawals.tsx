@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, useAction } from "../lib/api";
+import { ApiError, api, useAction } from "../lib/api";
 import { useHashTab } from "../lib/hash";
 import { checkTotal, fmtUsd, formatExact } from "../lib/money";
 import type { AdminChain, AdminPools, AdminWithdrawal } from "../lib/types";
@@ -19,10 +19,13 @@ import {
     PAGE,
     Segmented,
     ShowMore,
+    StaleTotal,
     Onchain,
     TotalField,
     UserLink,
     matchesUser,
+    useFundTotal,
+    Warn,
 } from "../components/ui";
 
 const FILTERS = ["pending", "paid", "rejected", "cancelled", "all"] as const;
@@ -49,6 +52,8 @@ export function Withdrawals() {
     const [filter, setFilter] = useHashTab(FILTERS);
     const [limit, setLimit] = useState(PAGE);
     const [search, setSearch] = useState("");
+    // Kept here: a refused reject moves its row to another group, which resets it.
+    const [refused, setRefused] = useState<{ id: string; error: unknown }>();
     const q = useQuery(listQuery(filter, limit));
     const counts = useQueries({
         queries: COUNTED.map((f) => ({
@@ -84,6 +89,12 @@ export function Withdrawals() {
                     `chain ${r.chainId}`
                 }
                 badge={filter !== "pending"}
+                refused={
+                    refused?.id === r.withdrawal.id ? refused.error : undefined
+                }
+                onRefused={(error) =>
+                    setRefused({ id: r.withdrawal.id, error })
+                }
             />
         </div>
     );
@@ -227,20 +238,26 @@ function Row({
     pools,
     chain,
     badge,
+    refused,
+    onRefused,
 }: {
     r: AdminWithdrawal;
     pools?: AdminPools;
     chain: string;
     badge: boolean;
+    refused: unknown;
+    onRefused: (error: unknown) => void;
 }) {
     const nav = pools?.totalAssetsUsd;
     const qc = useQueryClient();
     const w = r.withdrawal;
     const [mode, setMode] = useState<"" | "lock" | "pay" | "reject">("");
     const [hash, setHash] = useState("");
-    const [total, setTotal] = useState("");
+    const fund = useFundTotal(nav);
+    const { total } = fund;
     const [checked, setChecked] = useState(false);
     const [reason, setReason] = useState("");
+    const [unpaid, setUnpaid] = useState(false);
 
     const done = () => {
         setMode("");
@@ -265,6 +282,7 @@ function Row({
                 body: {
                     reportedTotalUsd: total6!.toString(),
                     confirmLargeMove: checked || undefined,
+                    lastTotalUsd: fund.base,
                 },
             }),
         onSuccess: done,
@@ -274,7 +292,10 @@ function Row({
             api("/admin/withdrawals/" + w.id + "/reject", {
                 method: "POST",
                 key,
-                body: { reason: reason.trim() },
+                body: { reason: reason.trim(), locked: !!w.lockedAt },
+            }).catch((e) => {
+                if (e instanceof ApiError && e.code === "locked") onRefused(e);
+                throw e;
             }),
         onSuccess: done,
     });
@@ -310,7 +331,8 @@ function Row({
                             variant="ghost"
                             onClick={() => {
                                 // Prefill from the total now, not from when the card first rendered (#69).
-                                setTotal(nav ? formatExact(nav, 6) : "");
+                                fund.prefill();
+                                lock.reset();
                                 setChecked(false);
                                 setMode("lock");
                             }}
@@ -329,7 +351,12 @@ function Row({
                     {pending && mode !== "reject" && (
                         <Button
                             variant="danger"
-                            onClick={() => setMode("reject")}
+                            onClick={() => {
+                                setUnpaid(false);
+                                reject.reset();
+                                onRefused(undefined);
+                                setMode("reject");
+                            }}
                         >
                             Reject…
                         </Button>
@@ -372,17 +399,29 @@ function Row({
                 </div>
             )}
 
+            {pending && mode !== "reject" && <ErrorText error={refused} />}
             {mode === "lock" && (
                 <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4">
                     <TotalField
                         label="Total managed funds, including this payout (USD)"
                         total={total}
                         onChange={(v) => {
-                            setTotal(v);
+                            fund.type(v);
                             setChecked(false);
                         }}
                         pools={pools}
                     />
+                    {fund.changed && (
+                        <StaleTotal
+                            nav={nav!}
+                            typed={fund.typed}
+                            onConfirm={() => {
+                                fund.confirm();
+                                lock.reset();
+                                setChecked(false);
+                            }}
+                        />
+                    )}
                     <InTransit pools={pools} />
                     {big && (
                         <label className="flex items-center gap-2.5 rounded-xl bg-[var(--warn-soft)] px-3.5 py-3 text-sm font-medium text-[var(--warn)]">
@@ -407,6 +446,7 @@ function Row({
                                 total6 === null ||
                                 total6 <= 0n ||
                                 (big && !checked) ||
+                                !fund.ready ||
                                 lock.isPending
                             }
                             onClick={() => lock.mutate()}
@@ -474,11 +514,35 @@ function Row({
                             onChange={(e) => setReason(e.target.value)}
                         />
                     </Field>
+                    {w.lockedAt && (
+                        <>
+                            <Warn>
+                                Rejecting returns the money to the user's
+                                balance. If the payment was already sent, they
+                                are paid twice.
+                            </Warn>
+                            <label className="flex items-center gap-2.5 text-sm font-medium">
+                                <input
+                                    type="checkbox"
+                                    className="h-[18px] w-[18px]"
+                                    checked={unpaid}
+                                    onChange={(e) =>
+                                        setUnpaid(e.target.checked)
+                                    }
+                                />
+                                No payment was sent for this withdrawal.
+                            </label>
+                        </>
+                    )}
                     <ErrorText error={reject.error} />
                     <div className="flex gap-2">
                         <Button
                             variant="danger"
-                            disabled={!reason.trim() || reject.isPending}
+                            disabled={
+                                !reason.trim() ||
+                                (!!w.lockedAt && !unpaid) ||
+                                reject.isPending
+                            }
                             onClick={() => reject.mutate()}
                         >
                             Reject

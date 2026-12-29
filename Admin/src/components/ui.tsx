@@ -5,7 +5,7 @@ import type {
     ReactNode,
     SelectHTMLAttributes,
 } from "react";
-import { checkTotal, fmtUsd, signedPct } from "../lib/money";
+import { checkTotal, fmtUsd, formatExact, signedPct } from "../lib/money";
 import type { AdminPools } from "../lib/types";
 
 export const Card = ({
@@ -83,6 +83,53 @@ export function InTransit({ pools }: { pools?: AdminPools }) {
     ].filter(Boolean);
     if (!parts.length) return null;
     return <Warn>Leave out if still in the treasury: {parts.join(", ")}.</Warn>;
+}
+
+// The fund total in a form and the recorded total (nav) it was based on. If the
+// recorded one changes meanwhile, `ready` is false until the admin confirms.
+// Starts with nav filled in, unless `typed` gives a number the admin entered.
+export function useFundTotal(nav: string | undefined, typed?: string) {
+    const filled = {
+        total: nav ? formatExact(nav, 6) : "",
+        base: nav,
+        typed: false,
+    };
+    const [s, set] = useState(
+        typed === undefined ? filled : { total: typed, base: nav, typed: true },
+    );
+    return {
+        ...s,
+        ready: nav !== undefined && s.base === nav,
+        changed: s.total !== "" && nav !== undefined && s.base !== nav,
+        // Typing keeps the old base, or the warning would vanish mid-number.
+        type: (total: string) =>
+            set({ total, base: s.total === "" ? nav : s.base, typed: true }),
+        prefill: () => set(filled),
+        // Never replaces a number the admin typed.
+        confirm: () => set(s.typed ? { ...s, base: nav } : filled),
+    };
+}
+
+export function StaleTotal({
+    nav,
+    typed,
+    onConfirm,
+}: {
+    nav: string;
+    typed: boolean;
+    onConfirm: () => void;
+}) {
+    return (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+            <Warn>
+                The last recorded total is now ${fmtUsd(nav)}. Check your
+                number.
+            </Warn>
+            <Button variant="ghost" onClick={onConfirm}>
+                {typed ? "My number is correct" : `Use $${fmtUsd(nav)}`}
+            </Button>
+        </div>
+    );
 }
 
 export function TotalField({

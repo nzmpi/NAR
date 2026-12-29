@@ -21,8 +21,10 @@ import {
     InTransit,
     Input,
     Select,
+    StaleTotal,
     signedUsd,
     toneOf,
+    useFundTotal,
 } from "../components/ui";
 
 interface Bonus {
@@ -40,9 +42,12 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
         queryFn: () => api<AdminPools>("/admin/pools"),
     });
     const [preset, setPreset] = useHashParam("total");
-    const [value, setValue] = useState(
+    const nav = pools.data?.totalAssetsUsd;
+    const fund = useFundTotal(
+        nav,
         preset && parseUnits(preset, 6) !== null ? preset : "",
     );
+    const value = fund.total;
     const [note, setNote] = useState("");
     const [checked, setChecked] = useState(false);
     const [confirm, setConfirm] = useState(false);
@@ -55,6 +60,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
     const body = (reportedTotalUsd: string) => ({
         reportedTotalUsd,
         confirmLargeMove: checked || undefined,
+        lastTotalUsd: fund.base,
         note: note || undefined,
         bonuses: bonuses.some((b) => !b.pool)
             ? bonuses
@@ -90,7 +96,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                 body: body(reportedTotalUsd),
             }),
         onSuccess: () => {
-            setValue("");
+            fund.type("");
             setPreset(null);
             setNote("");
             setChecked(false);
@@ -124,7 +130,12 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
         (diff !== null &&
             diff > 0n &&
             bonuses.every((b) => (parseUnits(b.amount, 6) ?? 0n) > 0n));
-    const ok = next !== null && next > 0n && (!big || checked) && bonusOk;
+    const ok =
+        next !== null &&
+        next > 0n &&
+        (!big || checked) &&
+        bonusOk &&
+        fund.ready;
 
     const color = diff === null ? "var(--hint)" : (toneOf(diff) ?? "var(--fg)");
     const prev = last.data?.[0];
@@ -142,7 +153,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                             inputMode="decimal"
                             value={value}
                             onChange={(e) => {
-                                setValue(e.target.value);
+                                fund.type(e.target.value);
                                 setConfirm(false);
                                 setChecked(false);
                                 if (run.data) run.reset();
@@ -153,6 +164,21 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                         />
                     </span>
                 </label>
+                {fund.changed && (
+                    <StaleTotal
+                        nav={nav!}
+                        typed={fund.typed}
+                        onConfirm={() => {
+                            fund.confirm();
+                            // The body changes, so a retry needs a new key.
+                            run.rekey();
+                            run.reset();
+                            preview.reset();
+                            setConfirm(false);
+                            setChecked(false);
+                        }}
+                    />
+                )}
                 <InTransit pools={pools.data} />
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-px overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--line)] tnum">
                     <div className="bg-[var(--card)] px-4 py-3.5">
@@ -296,7 +322,7 @@ export function Settlement({ go }: { go: (t: Tab) => void }) {
                             </Button>
                             <Button
                                 className="!h-11 px-6"
-                                disabled={run.isPending}
+                                disabled={run.isPending || !fund.ready}
                                 onClick={() => run.mutate(next!.toString())}
                             >
                                 {run.isPending

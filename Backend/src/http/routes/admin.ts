@@ -82,6 +82,8 @@ const statusQuery = z.object({
 
 const settlementBody = z.object({
     reportedTotalUsd: big,
+    // Optional so an Admin build from before this check keeps working.
+    lastTotalUsd: big.optional(),
     bonuses: z
         .array(z.object({ lotId: uuid, amountUsd: big }))
         .max(100)
@@ -336,7 +338,9 @@ export async function adminRoutes(app: FastifyInstance) {
         auth,
         once(200, async (req) => {
             const { id } = idParam.parse(req.params);
-            const b = z.object({ reportedTotalUsd: big }).parse(req.body);
+            const b = settlementBody
+                .pick({ reportedTotalUsd: true, lastTotalUsd: true })
+                .parse(req.body);
             const [i] = await db
                 .select({ userId: depositIntents.userId })
                 .from(depositIntents)
@@ -345,7 +349,7 @@ export async function adminRoutes(app: FastifyInstance) {
             const r = await activateDeposit(db, {
                 intentId: id,
                 adminId: req.admin!.id,
-                reportedTotalUsd: b.reportedTotalUsd,
+                ...b,
             });
             if (i)
                 void notifyUser(
@@ -376,17 +380,17 @@ export async function adminRoutes(app: FastifyInstance) {
             const { id } = idParam.parse(req.params);
             // The lock settles at the operator's current total, then fixes the
             // amount to send.
-            const b = z
-                .object({
-                    reportedTotalUsd: big,
-                    confirmLargeMove: z.boolean().optional(),
+            const b = settlementBody
+                .pick({
+                    reportedTotalUsd: true,
+                    lastTotalUsd: true,
+                    confirmLargeMove: true,
                 })
                 .parse(req.body);
             const r = await lockWithdrawal(db, {
                 withdrawalId: id,
                 adminId: req.admin!.id,
-                reportedTotalUsd: b.reportedTotalUsd,
-                confirmLargeMove: b.confirmLargeMove,
+                ...b,
             });
             if (r.awaitingUser)
                 void notifyUser(
@@ -416,12 +420,15 @@ export async function adminRoutes(app: FastifyInstance) {
         once(204, async (req) => {
             const { id } = idParam.parse(req.params);
             const b = z
-                .object({ reason: z.string().min(1).max(500) })
+                .object({
+                    reason: z.string().min(1).max(500),
+                    locked: z.boolean().optional(),
+                })
                 .parse(req.body);
             await rejectWithdrawal(db, {
                 withdrawalId: id,
                 adminId: req.admin!.id,
-                reason: b.reason,
+                ...b,
             });
             const [w] = await db
                 .select({ userId: withdrawals.userId })
