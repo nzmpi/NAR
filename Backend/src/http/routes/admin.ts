@@ -41,7 +41,8 @@ import {
     markWithdrawalPaid,
     rejectWithdrawal,
 } from "../../services/withdrawals.js";
-import { fmtUsd, notifyUser, sendQueued } from "../../services/notify.js";
+import { fmtUsd } from "../../services/lockEnded.js";
+import { notifyUser, sendQueued } from "../../services/notify.js";
 import {
     adminListAudit,
     adminListDeposits,
@@ -171,6 +172,7 @@ export async function adminRoutes(app: FastifyInstance) {
         once(200, async (req) => {
             const b = settlementBody.parse(req.body);
             const r = await settleManual(db, { adminId: req.admin!.id, ...b });
+            sendQueued(req.log); // ended-lock messages
             return {
                 settlementId: r.settlementId,
                 pnlUsd: r.pnlUsd,
@@ -410,6 +412,7 @@ export async function adminRoutes(app: FastifyInstance) {
                     `Prices fell since your withdrawal request. To still pay the full ${fmtUsd(r.netUsd)} USD, a little more of your balance was used.`,
                     req.log,
                 );
+            else sendQueued(req.log); // ended-lock messages
             return r;
         }),
     );

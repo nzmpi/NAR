@@ -29,6 +29,7 @@ import { postLedger, type LedgerLine } from "./ledger.js";
 import { loadPoolsForUpdate, savePools, type PoolIds } from "./poolStore.js";
 import { fromSeconds, toSeconds } from "./time.js";
 import type { Database, Tx } from "./types.js";
+import { notifyLocksEnded, type EndedLock } from "./lockEnded.js";
 import { applyPendingRelocks } from "./relocks.js";
 import { snapshotBalances } from "./history.js";
 
@@ -364,6 +365,7 @@ export async function settleInTx(
     // Convert matured lots to liquid at current value (reload bonus-updated shares).
     let state = clonePools(result.pools);
     const converted: string[] = [];
+    const ended: EndedLock[] = [];
     if (matured.length) {
         const fresh = await tx
             .select()
@@ -381,7 +383,14 @@ export async function settleInTx(
             state = r.pools;
             await tx
                 .update(positionLots)
-                .set({ shares: "0", closedAt: now, updatedAt: now })
+                .set({
+                    shares: "0",
+                    // It moves to the new lot. Left here, it would count twice
+                    // if a rejected withdrawal reopens this one.
+                    principalUsd: "0",
+                    closedAt: now,
+                    updatedAt: now,
+                })
                 .where(eq(positionLots.id, lot.id));
             await tx.insert(positionLots).values({
                 userId: lot.userId,
@@ -420,8 +429,10 @@ export async function settleInTx(
                     },
                 ],
             });
+            ended.push({ lot, pool: key, valueUsd: r.usd });
             converted.push(lot.id);
         }
+        await notifyLocksEnded(tx, ended);
     }
 
     // Queued relocks are applied at this settlement's prices.

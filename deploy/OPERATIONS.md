@@ -33,7 +33,7 @@ Settlement, deposit activation and withdrawal locking all ask for the total valu
 3. **Run settlement.**
    1. Work out the fund total and enter it.
    2. Press **Review**. Check the profit or loss, each pool, ended locks and relocks.
-   3. Press **Confirm**. This also moves ended locks to Liquid and applies queued relocks.
+   3. Press **Confirm**. This also moves ended locks to Liquid, tells their users in Telegram, and applies queued relocks.
 4. Work through **Withdrawals**, then **Deposits**, then **Transfers** (below). If the fund's value has not changed since the settlement, keep the prefilled total.
    - If another action changed the recorded total after you entered yours, Admin says so and does not submit. If you had not edited the prefilled total and the fund's value has not changed, press **Use $…** to take the new one. Otherwise work out the total again, correct it if needed, then press **My number is correct**.
    - With an unchanged value, **Change** must show $0. If it doesn't, reload the page and open the panel again.

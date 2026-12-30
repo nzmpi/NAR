@@ -140,6 +140,13 @@ export async function drainOutbox(log: Log): Promise<number> {
     return rows.length;
 }
 
+// Sends everything that is due, batch by batch.
+export async function drainAll(log: Log) {
+    while ((await drainOutbox(log)) === BATCH) {
+        /* keep draining */
+    }
+}
+
 // OUTBOX_INTERVAL_SECONDS=0 disables the worker. `beforeDrain` queues
 // periodic messages (the admin digest); its failure never blocks delivery.
 export function startOutbox(log: Log, beforeDrain?: () => Promise<unknown>) {
@@ -150,9 +157,7 @@ export function startOutbox(log: Log, beforeDrain?: () => Promise<unknown>) {
         running = true;
         await beforeDrain?.().catch((e) => log.error(e));
         try {
-            while ((await drainOutbox(log)) === BATCH) {
-                /* keep draining */
-            }
+            await drainAll(log);
             beat("outbox");
         } catch (e) {
             log.error(e);
